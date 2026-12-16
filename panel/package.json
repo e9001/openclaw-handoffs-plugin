@@ -1,0 +1,41 @@
+{
+  "name": "openclaw-handoffs-panel",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/e9001/openclaw-handoffs-plugin.git",
+    "directory": "panel"
+  },
+  "homepage": "https://github.com/e9001/openclaw-handoffs-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/e9001/openclaw-handoffs-plugin/issues"
+  },
+  "private": true,
+  "type": "module",
+  "files": [
+    "index.js",
+    "openclaw.plugin.json",
+    "dist/control-ui"
+  ],
+  "scripts": {
+    "test": "bun test test",
+    "stamp": "bun stamp.mjs"
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.5.17"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.js"
+    ],
+    "controlUi": "./src/control-ui.js",
+    "compat": {
+      "pluginApi": ">=2026.3.24-beta.2",
+      "minGatewayVersion": "2026.3.24-beta.2"
+    }
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

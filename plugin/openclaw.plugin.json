@@ -1,0 +1,33 @@
+{
+  "id": "openclaw-handoffs",
+  "name": "Hand-offs",
+  "description": "Things only a human can do, handed off by a session: create, list, withdraw.",
+  "version": "0.1.0",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "nudge": {
+        "type": "boolean",
+        "description": "Ask for a revision when a final answer asks the operator to act without recording a hand-off (default true)."
+      },
+      "humanName": {
+        "type": "string",
+        "description": "How tool labels and descriptions name the person who answers hand-offs (default \"the operator\")."
+      }
+    }
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "conversationAccess": [
+      "read"
+    ],
+    "tools": [
+      "handoff_create",
+      "handoff_withdraw",
+      "handoff_list"
+    ]
+  }
+}
