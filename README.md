@@ -65,3 +65,7 @@ outside the repository (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 ## License
 
 MIT, see [LICENSE](LICENSE). Report security issues as described in [SECURITY.md](SECURITY.md).
+
+## How this was built
+
+This plugin was written with AI coding agents (Claude), and every change was reviewed by the maintainer.
