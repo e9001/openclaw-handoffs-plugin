@@ -1,23 +1,93 @@
-# Opens and maintains a release PR from Conventional Commit titles; merging it tags the release.
+# Opens and maintains a release PR from Conventional Commit titles. Merging it tags vX.Y.Z, publishes the
+# GitHub Release, then builds plugin/ and panel/ at the tag and attaches <id>-<version>.tgz plus SHA256SUMS.
+#
+# Token: release-please uses a GitHub App token when RELEASE_APP_ID (variable) and RELEASE_APP_PRIVATE_KEY
+# (secret) are set. Pushes made with the default workflow token start no other workflows, so without the App
+# the release PR never gets the checks that the main-branch ruleset requires.
+#
+# Rebuild the packages of an existing tag: run this workflow manually with tag=vX.Y.Z.
 name: release
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Only rebuild and re-attach the packages of this existing tag (vX.Y.Z)
+        required: true
 
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release-please:
+  release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ inputs.tag || steps.rp.outputs.tag_name }}
+      created: ${{ inputs.tag != '' || steps.rp.outputs.release_created == 'true' }}
     steps:
-      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+      - id: app-token
+        if: inputs.tag == '' && vars.RELEASE_APP_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - id: rp
+        if: inputs.tag == ''
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  packages:
+    needs: release
+    if: needs.release.outputs.created == 'true' && needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Build and pack plugin/ and panel/
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          mkdir -p dist
+          for dir in plugin panel; do
+            id=$(node -p "require('./$dir/openclaw.plugin.json').id")
+            pv=$(node -p "require('./$dir/package.json').version")
+            [ "$pv" = "$ver" ] || { echo "::error::$dir/package.json says $pv, tag is $TAG"; exit 1; }
+            ( cd "$dir" && npm ci --no-audit --no-fund )
+            ok=""
+            # The CLI comes from the package's own devDependencies (npx resolves it from node_modules).
+            # A first pack after build sometimes reports a stale Control UI build; rebuild and retry.
+            for attempt in 1 2 3; do
+              ( cd "$dir" && npx --no-install openclaw plugins build --root . )
+              if ( cd "$dir" && npx --no-install openclaw plugins pack --root . --out "$GITHUB_WORKSPACE/dist/$id-$ver.tgz" --json ); then ok=1; break; fi
+              rm -f "dist/$id-$ver.tgz"
+            done
+            [ -n "$ok" ] || { echo "::error::pack failed for $id"; exit 1; }
+          done
+          ( cd dist && sha256sum -- * > SHA256SUMS )
+          cat dist/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - name: Attach packages to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
