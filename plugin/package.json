@@ -25,7 +25,8 @@
     "typebox": "^1.1.38"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "openclaw": "^2026.12.14"
   },
   "peerDependencies": {
     "openclaw": ">=2026.5.17"
