@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.1.0...v0.1.1) (2026-12-17)
+
+
+### Fixes
+
+* **ci:** allow the release app identity in the leak gate ([#13](https://github.com/e9001/openclaw-handoffs-plugin/issues/13)) ([e850e78](https://github.com/e9001/openclaw-handoffs-plugin/commit/e850e78d2d30d875bb8d199d2e103675657a0399))
+* keep panel config descriptions in the built manifest ([#11](https://github.com/e9001/openclaw-handoffs-plugin/issues/11)) ([a14f07a](https://github.com/e9001/openclaw-handoffs-plugin/commit/a14f07a7be4507bc51b4023fe1f64d6b50a0645a)), closes [#9](https://github.com/e9001/openclaw-handoffs-plugin/issues/9)
+
 ## 0.1.0 (2026-12-17)
 
 
