@@ -2,7 +2,7 @@
   "id": "openclaw-handoffs-panel",
   "name": "Hand-offs panel",
   "description": "Side panel for things only you can do: Done or Send back with a comment.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
