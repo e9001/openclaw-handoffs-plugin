@@ -27,7 +27,12 @@ const db = () => (store ??= openStore(DB_FILE));
 const entry = defineToolPlugin({
   id: PLUGIN_ID, name: "Hand-offs panel", description: "Side panel for things only a human can do: Done or Send back with a comment.",
   configSchema: { type: "object", additionalProperties: false, properties: {
-    approvers: { type: "object", additionalProperties: { type: "string" } }, humanName: { type: "string" }, issueUrlTemplate: { type: "string" },
+    approvers: { type: "object", additionalProperties: { type: "string" },
+      description: "Profile id -> display name of who may answer hand-offs in the panel. Empty (default): any authenticated operator may answer." },
+    humanName: { type: "string",
+      description: "Display name for the person who answers, used in messages to the asking session (default \"the operator\")." },
+    issueUrlTemplate: { type: "string",
+      description: "Optional https URL template with {id} (e.g. https://github.com/OWNER/REPO/issues/{id}); turns a hand-off's issue number into a link. Default: off." },
   } },
   tools: () => [],
 });
