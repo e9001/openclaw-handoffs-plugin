@@ -53,7 +53,7 @@ fi
 hits=0
 
 strip_allowed() {
-  sed -e 's#github\.com/e9001/openclaw-handoffs-plugin##g' -e 's#[A-Za-z0-9._+-]*@users\.noreply\.github\.com##g'
+  sed -e 's#github\.com/e9001/openclaw-handoffs-plugin##g' -e 's#e9001-release-bot\[bot\]##g' -e 's#[][A-Za-z0-9._+-]*@users\.noreply\.github\.com##g'
 }
 
 # scan_text <label> <text>: report label and line numbers only, never the matched term.
