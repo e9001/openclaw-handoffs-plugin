@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.1.1...v0.1.2) (2026-12-18)
+
+
+### Fixes
+
+* **panel:** ship store with package ([#18](https://github.com/e9001/openclaw-handoffs-plugin/issues/18)) ([79c8cd8](https://github.com/e9001/openclaw-handoffs-plugin/commit/79c8cd8634036a214cab001f3fd85bed127eb00b))
+
 ## [0.1.1](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.1.0...v0.1.1) (2026-12-17)
 
 
