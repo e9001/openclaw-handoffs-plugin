@@ -1,5 +1,5 @@
 // Gateway method table for the Hand-offs panel (pure: store, wake and loggers are injected; tested in test/methods.test.js).
-import { doneMessage, sendBackMessage } from "../../plugin/src/messages.js";
+import { doneMessage, sendBackMessage, commentMessage } from "../../plugin/src/messages.js";
 import { rankPending } from "../../plugin/src/rank.js";
 import { approverOf } from "../../plugin/src/approvers.js";
 import { issueUrl } from "./view.js";
@@ -44,6 +44,17 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       const by = whoOf(p, o);
       if (!by) return { ok: false, httpStatus: 403, message: "Your account can't withdraw hand-offs." };
       try { return { ok: true, handoff: db().withdraw(p.id, p.reason || "", by) }; } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
+    },
+    // A note on a pending hand-off: stays pending, wakes the asking session ("comment, not an answer").
+    comment: (p, o) => {
+      const by = whoOf(p, o);
+      if (!by) return { ok: false, httpStatus: 403, message: "Your account can't comment on hand-offs." };
+      try {
+        const h = db().comment(p.id, p.text || "", by);
+        if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
+        deliver(h, commentMessage(h, by, String(p.text).trim().slice(0, 4000)), `${h.id} comment ${h.chain.length}`);
+        return { ok: true, handoff: h, delivering: true };
+      } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
     },
     // Scripts/services (CLI, operator scope). sessionKey optional: without one, Done/Send back only record the answer.
     setPriority: (p) => { try { return { ok: true, handoff: db().setPriority(p.id, p.priority) }; } catch (e) { return { ok: false, httpStatus: 400, message: e.message }; } },

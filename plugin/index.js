@@ -11,7 +11,7 @@ import { openStore, checkCreateArgs } from "./src/store.js";
 import { fmt } from "./src/format.js";
 import { finalizeHandoff } from "./src/nudge.js";
 import { setupWakeCoalescing } from "./src/wake.js";
-import { createDescription, withdrawDescription, listDescription, humanName, DEFAULT_HUMAN } from "./src/messages.js";
+import { createDescription, commentDescription, withdrawDescription, listDescription, humanName, DEFAULT_HUMAN } from "./src/messages.js";
 
 const ID = "openclaw-handoffs";
 export const DB_FILE = process.env.HANDOFFS_DB || join(homedir(), ".openclaw", "handoffs", "handoffs.db");
@@ -41,6 +41,7 @@ const prepareCreate = (args) => {
   try { return checkCreateArgs(args); } catch (e) { throw new ToolArgumentValidationError(e.message); }
 };
 const WITHDRAW_PARAMS = () => Type.Object({ id: Type.String({ description: "Hand-off ID, e.g. \"H-12\"." }), reason: Type.String({ description: "One line: why it is no longer needed (done another way, overtaken)." }) });
+const COMMENT_PARAMS = () => Type.Object({ id: Type.String({ description: "Hand-off ID, e.g. \"H-12\"." }), text: Type.String({ description: "The comment, plain text." }) });
 export const withdrawnBy = (tc) => (tc?.sessionKey ? `session ${tc.sessionKey}` : "session (unknown)");
 
 const entry = defineToolPlugin({
@@ -69,6 +70,18 @@ const entry = defineToolPlugin({
         description: withdrawDescription(who),
         parameters: WITHDRAW_PARAMS(),
         async execute(_id, p) { const h = db().withdraw(p.id, p.reason, withdrawnBy(toolContext)); return text(`${h.id} withdrawn.`, { handoff: h }); },
+      }),
+    }),
+    tool({
+      name: "handoff_comment", label: "Comment on hand-off", workspaceAccess: false, description: commentDescription(), parameters: COMMENT_PARAMS(),
+      factory: ({ toolContext }) => ({
+        name: "handoff_comment", label: "Comment on hand-off", description: commentDescription(who), parameters: COMMENT_PARAMS(),
+        async execute(_id, p) {
+          const cur = db().get(p.id);
+          if (cur?.sessionKey && toolContext?.sessionKey && cur.sessionKey !== toolContext.sessionKey) throw new Error(`${cur.id} was asked by another session; only that session can comment.`);
+          const h = db().comment(p.id, p.text, withdrawnBy(toolContext));
+          return text(`Comment added to ${h.id}; it stays pending.`, { handoff: h });
+        },
       }),
     }),
     tool({

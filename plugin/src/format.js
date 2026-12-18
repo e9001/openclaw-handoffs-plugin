@@ -6,7 +6,12 @@ const cmds = (h) => {
   if (list.length === 1) return `\n  command:\n${indent(list[0])}`;
   return `\n  commands (${list.length}, one copy box each):\n${list.map((c, i) => indent(`${i + 1}. ${c}`)).join("\n")}`;
 };
+const chainText = (h) => {
+  const c = (h.chain || []).filter((e) => e.kind === "comment");
+  return c.length ? `\n  comments (${c.length}, oldest first):\n${c.map((e) => indent(`${e.at} ${e.by}: ${e.text}`)).join("\n")}` : "";
+};
 export const fmt = (h) => `${h.id} [${h.state}${h.kind === "command" ? ", command" : ""}${h.blocking ? "" : ", not blocking"}${h.priority ? `, ${h.priority}` : ""}] ${h.title}` +
   cmds(h) +
   `${h.steps ? `\n  steps:\n${indent(h.steps)}` : ""}` +
+  chainText(h) +
   `${h.response ? `\n  ${h.state === "sent_back" ? "comment" : "note"}: ${h.response} (by ${h.respondedBy})` : ""}`;
