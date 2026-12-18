@@ -1,6 +1,6 @@
 {
   "name": "openclaw-handoffs-panel",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -15,12 +15,16 @@
   "type": "module",
   "files": [
     "index.js",
+    "src",
+    "vendor",
     "openclaw.plugin.json",
     "dist/control-ui"
   ],
   "scripts": {
     "test": "bun test test",
-    "stamp": "bun stamp.mjs"
+    "stamp": "bun stamp.mjs",
+    "prepack": "node vendor-store.mjs pre",
+    "postpack": "node vendor-store.mjs post"
   },
   "peerDependencies": {
     "openclaw": ">=2026.5.17"

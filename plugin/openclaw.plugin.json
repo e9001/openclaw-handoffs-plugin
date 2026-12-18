@@ -2,7 +2,7 @@
   "id": "openclaw-handoffs",
   "name": "Hand-offs",
   "description": "Things only a human can do, handed off by a session: create, list, withdraw.",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
