@@ -78,7 +78,7 @@ const entry = defineToolPlugin({
         name: "handoff_comment", label: "Comment on hand-off", description: commentDescription(who), parameters: COMMENT_PARAMS(),
         async execute(_id, p) {
           const cur = db().get(p.id);
-          if (cur?.sessionKey && toolContext?.sessionKey && cur.sessionKey !== toolContext.sessionKey) throw new Error(`${cur.id} was asked by another session; only that session can comment.`);
+          if (cur?.sessionKey && toolContext?.sessionKey !== cur.sessionKey) throw new Error(`${cur.id} was asked by another session; only that session can comment.`);
           const h = db().comment(p.id, p.text, withdrawnBy(toolContext));
           return text(`Comment added to ${h.id}; it stays pending.`, { handoff: h });
         },

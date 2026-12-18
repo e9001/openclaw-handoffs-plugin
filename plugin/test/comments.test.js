@@ -72,7 +72,8 @@ const commentTool = (store, sessionKey = "agent:main:x") => {
   const api = { pluginConfig: {}, logger: { info() {}, warn() {} }, runtime: {}, on() {}, registerTool(f, o) { factories[o?.name] = f; } };
   entry.register(api);
   _setStoreForTest(store);
-  return factories.handoff_comment({ toolContext: { sessionKey } });
+  // The host passes the tool context itself; defineToolPlugin wraps it as { toolContext }.
+  return factories.handoff_comment({ sessionKey });
 };
 
 test("handoff_comment adds a comment, keeps the hand-off pending", async () => {
@@ -95,4 +96,25 @@ test("handoff_comment rejects a settled hand-off", async () => {
 test("handoff_comment rejects an unknown hand-off", async () => {
   const s = openStore(":memory:");
   await expect(commentTool(s).execute("call1", { id: "H-999", text: "hi" })).rejects.toThrow();
+});
+
+test("handoff_comment rejects a different session", async () => {
+  const s = openStore(":memory:");
+  const h = s.create({ title: "Run it", command: "ls", sessionKey: "agent:main:x" });
+  await expect(commentTool(s, "agent:main:other").execute("call1", { id: h.id, text: "hi" })).rejects.toThrow(/another session/);
+  expect(s.get(h.id).chain.length).toBe(1);
+});
+
+test("handoff_comment rejects a caller with no session key", async () => {
+  const s = openStore(":memory:");
+  const h = s.create({ title: "Run it", command: "ls", sessionKey: "agent:main:x" });
+  await expect(commentTool(s, "").execute("call1", { id: h.id, text: "hi" })).rejects.toThrow(/another session/);
+  expect(s.get(h.id).chain.length).toBe(1);
+});
+
+test("handoff_comment still works for the asking session", async () => {
+  const s = openStore(":memory:");
+  const h = s.create({ title: "Run it", command: "ls", sessionKey: "agent:main:x" });
+  const r = await commentTool(s, "agent:main:x").execute("call1", { id: h.id, text: "hi" });
+  expect(r.details.handoff.chain.length).toBe(2);
 });
