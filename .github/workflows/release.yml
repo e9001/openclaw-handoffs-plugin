@@ -75,6 +75,8 @@ jobs:
             pv=$(node -p "require('./$dir/package.json').version")
             [ "$pv" = "$ver" ] || { echo "::error::$dir/package.json says $pv, tag is $TAG"; exit 1; }
             ( cd "$dir" && npm ci --no-audit --no-fund )
+            # The panel shows its version tag from src/build-info.js; stamp the real version before building.
+            [ ! -f "$dir/stamp.mjs" ] || ( cd "$dir" && node stamp.mjs )
             ok=""
             # The CLI comes from the package's own devDependencies (npx resolves it from node_modules).
             # A first pack after build sometimes reports a stale Control UI build; rebuild and retry.
