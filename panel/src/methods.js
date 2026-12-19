@@ -1,5 +1,5 @@
 // Gateway method table for the Hand-offs panel (pure: store, wake and loggers are injected; tested in test/methods.test.js).
-import { doneMessage, sendBackMessage, commentMessage } from "../../plugin/src/messages.js";
+import { doneMessage, sendBackMessage, commentMessage, reassessMessage } from "../../plugin/src/messages.js";
 import { rankPending } from "../../plugin/src/rank.js";
 import { approverOf } from "../../plugin/src/approvers.js";
 import { issueUrl } from "./view.js";
@@ -53,6 +53,17 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
         const h = db().comment(p.id, p.text || "", by);
         if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
         deliver(h, commentMessage(h, by, String(p.text).trim().slice(0, 4000)), `${h.id} comment ${h.chain.length}`);
+        return { ok: true, handoff: h, delivering: true };
+      } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
+    },
+    // Ask the asking session to re-check a pending hand-off; it shows "reassessing" until the session answers or the timeout.
+    reassess: (p, o) => {
+      const by = whoOf(p, o);
+      if (!by) return { ok: false, httpStatus: 403, message: "Your account can't reassess hand-offs." };
+      try {
+        const h = db().reassess(p.id, p.comment || "", by);
+        if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
+        deliver(h, reassessMessage(h, by, String(p.comment || "").trim().slice(0, 4000)), `${h.id} reassess ${h.chain.length}`);
         return { ok: true, handoff: h, delivering: true };
       } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
     },

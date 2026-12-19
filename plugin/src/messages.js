@@ -25,6 +25,20 @@ export const commentMessage = (h, by, text) =>
   `It is: ${what(h)} Read the comment; if it asks something, reply with handoff_comment on ${h.id} (it stays in the same chain). ` +
   `Do not treat ${h.id} as finished.`;
 
+// Reassess: the operator asks the asking session to re-check a pending hand-off against the current state.
+export const reassessMessage = (h, by, comment) =>
+  `${by} asks you to reassess hand-off ${h.id}${comment ? `: "${comment}"` : ""}. It is still pending, marked "reassessing" until you answer. It is: ${what(h)} ` +
+  `Re-check it against the current state, then do exactly one of: handoff_withdraw ${h.id} with the reason if it is no longer needed; ` +
+  `handoff_update ${h.id} with the new steps or wording if it changed; handoff_confirm ${h.id} with a short reason if it is still needed as written. ` +
+  `Do not answer for ${by} and do not treat ${h.id} as done.`;
+
+export const updateDescription = (who = DEFAULT_HUMAN) =>
+  `Rewrite a pending hand-off you created in place (new steps, commands or wording) after ${who} asked you to reassess it. Only the fields you give change; ` +
+  "it returns to them marked updated, with your note in its activity chain. Closed hand-offs refuse updates.";
+
+export const confirmDescription = (who = DEFAULT_HUMAN) =>
+  `Answer a reassess request: the hand-off is still needed as written. Give a short reason; it shows to ${who} in the activity chain. It stays pending, unchanged.`;
+
 export const createDescription = (who = DEFAULT_HUMAN) =>
   `Hand ${who} something only a human can do, and get its ID (H-<n>): a command to run (exec denied or needs their machine/rights), ` +
   "an admin step (repo settings, secrets, org access), a sign-in, a UI action, a purchase. " +
