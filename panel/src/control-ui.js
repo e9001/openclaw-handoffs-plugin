@@ -3,7 +3,7 @@
 // yourself."). Either wakes the asking session. The list lives outside any session, so a snoozed or archived session's
 // hand-off still shows here and in the session-header chip.
 import BUILD from "./build-info.js";
-import { SEND_BACK_PRESETS, STATE_LABEL, ago, pendingFor, chipText, chipTitle, chipLabel, deliveryText, linkTarget, nextPending, sessionHref, commandsOf, captionOf, stepBlocks, inlineParts, chainFor, ENTRY_LABEL } from "./view.js";
+import { SEND_BACK_PRESETS, STATE_LABEL, ago, pendingFor, chipText, chipTitle, chipLabel, deliveryText, linkTarget, nextPending, sessionHref, commandsOf, captionOf, stepBlocks, inlineParts, chainFor, ENTRY_LABEL, markerOf } from "./view.js";
 
 const PLUGIN_ID = "openclaw-handoffs-panel";
 const M = (n) => `${PLUGIN_ID}.${n}`;
@@ -108,7 +108,7 @@ function mountPanel(container, ctx) {
   const scoped = () => !ctx.page && !!sessionKey();
   let scope = "pending"; // pending | closed
   let items = [], counts = null, error = null, selected = deep, busy = false, flash = null, disposed = false, seq = 0;
-  let note = "", comment = "", talk = "";
+  let note = "", comment = "", talk = "", reassessNote = "";
   const labels = new Map();
 
   const body = h("div", { class: "oho-body" });
@@ -161,7 +161,7 @@ function mountPanel(container, ctx) {
       if (r?.ok === false) throw new Error(r.message || "refused");
       const id = params.id;
       flash = { ok: true, text: okText(r) };
-      note = ""; comment = ""; talk = "";
+      note = ""; comment = ""; talk = ""; reassessNote = "";
       changed();
       await load();
       const next = nextPending(items, id);
@@ -186,6 +186,7 @@ function mountPanel(container, ctx) {
       x.kind === "command" ? h("span", { class: "oho-tag cmd" }, "command") : h("span", { class: "oho-tag" }, "task"),
       x.state === "pending" && x.blocking ? h("span", { class: "oho-tag block", title: "Work in the asking session waits on this" }, "blocking") : null,
       x.state !== "pending" ? h("span", { class: "oho-tag" }, STATE_LABEL[x.state] || x.state) : null,
+      markerOf(x) ? h("span", { class: "oho-tag", title: markerOf(x) === "reassessing" ? "The asking session is re-checking this" : "The asking session rewrote this after a reassess" }, markerOf(x)) : null,
       h("div", null, x.title),
       scoped() ? null : h("div", { class: "m" }, labelFor(x.sessionKey), x.rankWhy ? ` · ${x.rankWhy}` : ""));
   }
@@ -212,7 +213,8 @@ function mountPanel(container, ctx) {
         x.kind === "command" ? h("span", { class: "oho-tag cmd" }, "command") : h("span", { class: "oho-tag" }, "task"),
         x.priority ? h("span", { class: `oho-tag${x.priority === "P1" ? " block" : ""}` }, x.priority) : null,
         x.state === "pending" && x.blocking ? h("span", { class: "oho-tag block", title: "Work in the asking session waits on this" }, "blocking") : null,
-        x.state !== "pending" ? h("span", { class: "oho-tag" }, STATE_LABEL[x.state] || x.state) : null)];
+        x.state !== "pending" ? h("span", { class: "oho-tag" }, STATE_LABEL[x.state] || x.state) : null,
+        markerOf(x) ? h("span", { class: "oho-tag" }, markerOf(x)) : null)];
     // Where and why first: you need to know where to run it before reading the command.
     const kv = [];
     if (x.location) kv.push(h("div", { class: "k" }, "Where"), h("div", { class: "v" }, rich(x.location)));
@@ -248,6 +250,15 @@ function mountPanel(container, ctx) {
       const talkBox = h("textarea", { placeholder: "Comment (the hand-off stays pending)", value: talk, oninput: (e) => { talk = e.target.value; talkBtn.disabled = busy || !talk.trim(); } });
       const talkBtn = h("button", { class: "b", type: "button", disabled: busy || !talk.trim(), onclick: () => act("comment", { id: x.id, text: talk.trim() }, (r) => `Comment added to ${x.id}.${r?.delivering ? " Waking the session." : ""}`) }, "Comment");
       out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Comment")), talkBox, h("div", { class: "oho-btns" }, talkBtn)));
+      if (x.reassessing) {
+        out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Reassessing")), h("div", { class: "oho-meta" }, "The asking session is re-checking this against the current state. Done and Send back wait for its answer; it returns to pending on its own if it does not respond."),
+          h("div", { class: "oho-btns" }, h("button", { class: "b small", type: "button", disabled: busy, onclick: () => act("withdraw", { id: x.id, reason: "withdrawn in the panel" }, () => `${x.id} withdrawn.`) }, "Withdraw"))));
+        if (flash) out.push(h("div", { class: `oho-msg ${flash.ok ? "oho-ok" : "oho-bad"}` }, flash.text));
+        return out;
+      }
+      const reBox = h("textarea", { placeholder: "Comment for the agent (optional), e.g. Is this still needed?", value: reassessNote, oninput: (e) => { reassessNote = e.target.value; } });
+      out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Reassess")), reBox,
+        h("div", { class: "oho-btns" }, h("button", { class: "b", type: "button", disabled: busy, title: "Ask the asking session to re-check this: withdraw, update or confirm", onclick: () => act("reassess", { id: x.id, comment: reassessNote.trim() }, (r) => `${x.id} is being reassessed.${r?.delivering ? " Waking the session." : ""}`) }, "Reassess"))));
       const noteBox = h("textarea", { placeholder: "Note or output (optional)", value: note, oninput: (e) => { note = e.target.value; } });
       const commentBox = h("textarea", { placeholder: "Comment for the agent (required), e.g. Try it yourself.", value: comment, oninput: (e) => { comment = e.target.value; sendBtn.disabled = busy || !comment.trim(); } });
       const sendBtn = h("button", { class: "b", type: "button", disabled: busy || !comment.trim(), onclick: () => act("sendBack", { id: x.id, comment: comment.trim() }, (r) => `${x.id} sent back.${r?.delivering ? " Waking the session." : ""}`) }, "Send back");
