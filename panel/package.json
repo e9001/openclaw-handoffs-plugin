@@ -41,6 +41,6 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "openclaw": "^2026.12.14"
+    "openclaw": "^2026.12.16"
   }
 }
