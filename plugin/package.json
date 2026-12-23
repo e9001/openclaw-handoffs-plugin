@@ -26,7 +26,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "openclaw": "^2026.12.14"
+    "openclaw": "^2026.12.16"
   },
   "peerDependencies": {
     "openclaw": ">=2026.5.17"
