@@ -22,7 +22,7 @@
     "test": "bun test test"
   },
   "dependencies": {
-    "typebox": "^1.1.38"
+    "typebox": "^1.4.10"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
