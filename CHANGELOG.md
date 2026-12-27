@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.1](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.3.0...v0.3.1) (2026-12-27)
+
+
+### Fixes
+
+* **panel:** stamp build info before release and check builds ([#21](https://github.com/e9001/openclaw-handoffs-plugin/issues/21)) ([84c4ebc](https://github.com/e9001/openclaw-handoffs-plugin/commit/84c4ebcc51b522c527dda5b0f6119db721a5d098))
+
+## [0.3.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+
+### Features
+
+* reassess a pending hand-off ([#28](https://github.com/e9001/openclaw-handoffs-plugin/issues/28)) ([77a2209](https://github.com/e9001/openclaw-handoffs-plugin/commit/77a220906c5b091e314032dfb945321c5176eb35))
+
+## [0.2.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.1.2...v0.2.0) (2026-12-27)
+
+
+### Features
+
+* comment on pending hand-offs with an activity chain ([#22](https://github.com/e9001/openclaw-handoffs-plugin/issues/22)) ([e2812af](https://github.com/e9001/openclaw-handoffs-plugin/commit/e2812af9751de94ac6decd550072b107528fda6a))
+
 ## [0.1.2](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.1.1...v0.1.2) (2026-12-18)
 
 
