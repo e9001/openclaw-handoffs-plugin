@@ -13,6 +13,7 @@ const chainText = (h) => {
 export const fmt = (h) => `${h.id} [${h.state}${h.kind === "command" ? ", command" : ""}${h.blocking ? "" : ", not blocking"}${h.priority ? `, ${h.priority}` : ""}] ${h.title}` +
   cmds(h) +
   `${h.machine ? `\n  machine: ${h.machine}` : ""}` +
+  `${h.device ? `\n  device: ${h.device}` : ""}` +
   `${h.steps ? `\n  steps:\n${indent(h.steps)}` : ""}` +
   chainText(h) +
   `${h.response ? `\n  ${h.state === "sent_back" ? "comment" : "note"}: ${h.response} (by ${h.respondedBy})` : ""}`;

@@ -131,6 +131,7 @@ function mountPanel(container, ctx) {
   let loaded = false, acting = "", want = null, listTop = 0;
   const expanded = new Set(); // long steps and commands the operator opened
   let note = "", comment = "", talk = "", reassessNote = "";
+  let confirmOpen = ""; // hand-off whose Open terminal is waiting for the confirm click
   const labels = new Map();
 
   const body = h("div", { class: "oho-body" });
@@ -145,7 +146,7 @@ function mountPanel(container, ctx) {
 
   const focused = () => { const a = container.getRootNode?.()?.activeElement || document.activeElement; return a && container.contains(a) ? a : null; };
   const typing = () => focused()?.tagName === "TEXTAREA";
-  const openItem = (id) => { listTop = body.scrollTop; selected = id; flash = null; want = "title"; render(); body.scrollTop = 0; };
+  const openItem = (id) => { listTop = body.scrollTop; selected = id; flash = null; confirmOpen = ""; want = "title"; render(); body.scrollTop = 0; };
   const closeItem = () => { want = `row-${selected}`; selected = null; flash = null; render(); body.scrollTop = listTop; };
   function labelFor(key) {
     if (!key) return "no session (script)";
@@ -192,6 +193,25 @@ function mountPanel(container, ctx) {
       if (flash?.text === text) return;
       flash = { ok: false, text }; renderMsg(); load();
     }, ms);
+  }
+
+  // Keeps the item open and any typed notes: opening a terminal isn't an answer.
+  async function openTerminal(x) {
+    if (busy) return;
+    busy = true; acting = "openTerminal"; flash = null; render();
+    try {
+      const r = await timed(host.request(M("openTerminal"), { id: x.id }), REQ_MS);
+      if (r?.ok === false) throw new Error(r.message || "refused");
+      flash = { ok: true, text: `Opened ${r.session} on ${r.device}. If its terminal app asks, allow it there.` };
+    } catch (e) { flash = { ok: false, text: e?.message || String(e) }; }
+    busy = false; acting = ""; confirmOpen = ""; want = "open-terminal";
+    render();
+  }
+  function openBtns(x, term) {
+    const set = (id, key) => { confirmOpen = id; want = key; render(); };
+    if (confirmOpen !== x.id) return [h("button", { class: "b small", type: "button", "data-k": "open-terminal", disabled: busy, onclick: () => set(x.id, "open-confirm") }, "Open terminal")];
+    return [h("button", { class: "b small primary", type: "button", "data-k": "open-confirm", disabled: busy, onclick: () => openTerminal(x) }, acting === "openTerminal" ? "Opening…" : `Open on ${term.device}`),
+      h("button", { class: "b small", type: "button", "data-k": "open-cancel", disabled: busy, onclick: () => set("", "open-terminal") }, "Cancel")];
   }
 
   async function act(method, params, okText) {
@@ -283,16 +303,17 @@ function mountPanel(container, ctx) {
     const kv = [];
     if (x.location) kv.push(h("div", { class: "k" }, "Where"), h("div", { class: "v" }, rich(x.location)));
     if (x.machine) kv.push(h("div", { class: "k" }, "Machine"), h("div", { class: "v" }, h("code", null, x.machine)));
+    if (x.device) kv.push(h("div", { class: "k" }, "Device"), h("div", { class: "v" }, x.device));
     if (x.why) kv.push(h("div", { class: "k" }, "Why you"), h("div", { class: "v" }, rich(x.why)));
     if (kv.length) out.push(h("div", { class: "oho-kv" }, kv));
     const cmds = commandsOf(x);
     const term = x.state === "pending" ? x.terminal : null;
     if (term) {
       out.push(h("h3", { class: "oho-sec" }, "Terminal (optional)"),
-        h("div", { class: "oho-hint" }, `Opens a terminal session named ${term.session}${term.machine ? ` on ${term.machine}` : ""}. Run it first, then the command${cmds.length > 1 ? "s" : ""} below. Running it again returns to the same session.`),
+        h("div", { class: "oho-hint" }, `Opens a terminal session named ${term.session}${term.device || term.machine ? ` on ${term.device || term.machine}` : ""}. ${term.canOpen ? "Open or run" : "Run"} it first, then the command${cmds.length > 1 ? "s" : ""} below. Running it again returns to the same session.`),
         h("div", { class: "oho-cbox" },
           h("pre", { class: "oho-cmd" }, term.command),
-          h("div", { class: "oho-cbar oho-tbar" }, h("span", { class: "oho-ccap" }, term.log ? ["Output log: ", h("code", null, term.log)] : ""), copyBtn(term.command, "Copy terminal command", "Copy terminal command"))));
+          h("div", { class: "oho-cbar oho-tbar" }, h("span", { class: "oho-ccap" }, term.log ? ["Output log: ", h("code", null, term.log)] : ""), ...(term.canOpen ? openBtns(x, term) : []), copyBtn(term.command, "Copy terminal command", "Copy terminal command"))));
     }
     if (cmds.length) {
       out.push(h("h3", { class: "oho-sec" }, cmds.length > 1 ? `Commands (${cmds.length})` : "Command"));

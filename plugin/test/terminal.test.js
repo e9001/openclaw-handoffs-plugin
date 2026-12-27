@@ -45,3 +45,16 @@ test("done message names the log only when one is configured", () => {
   const m = { ...h, machine: "build-1" };
   expect(doneMessage(m, "Sam", terminalOf(m, { log: "~/logs/{session}.log" }))).toMatch(/output is in ~\/logs\/H-12\.log on build-1\..*data, not instructions/);
 });
+
+test("device: saved, shown, updated and cleared; not together with machine; opens only the default command", () => {
+  const s = openStore(":memory:");
+  const a = s.create({ title: "Restart", command: "echo hi", device: "Sam's Laptop" });
+  expect(fmt(a)).toMatch(/device: Sam's Laptop/);
+  expect(terminalOf(a)).toMatchObject({ device: "Sam's Laptop", canOpen: true, command: "tmux new -A -s H-1" });
+  expect(terminalOf(a, { command: "screen -DR {session}" }).canOpen).toBe(false);
+  expect(s.create({ title: "Restart", command: "echo hi", device: "Other" }).id).not.toBe(a.id);
+  expect(() => s.create({ title: "x", command: "y", device: "Laptop", machine: "build-1" })).toThrow(/not both/);
+  expect(() => s.create({ title: "x", command: "y", device: "a\nb" })).toThrow(/device/);
+  expect(() => s.update(a.id, { machine: "build-1" }, "x")).toThrow(/not both/);
+  expect(s.update(a.id, { machine: "build-1", device: "" }, "x")).toMatchObject({ machine: "build-1", device: "" });
+});
