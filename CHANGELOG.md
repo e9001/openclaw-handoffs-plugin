@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.3.0...v0.3.1) (2026-12-27)
+
+
+### Fixes
+
+* **panel:** stamp build info before release and check builds ([#21](https://github.com/e9001/openclaw-handoffs-plugin/issues/21)) ([84c4ebc](https://github.com/e9001/openclaw-handoffs-plugin/commit/84c4ebcc51b522c527dda5b0f6119db721a5d098))
+
 ## [0.3.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.2.0...v0.3.0) (2026-12-27)
 
 
