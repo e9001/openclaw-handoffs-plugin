@@ -91,7 +91,7 @@ export async function openOnDevice(nodes, device, session) {
   const same = (n) => String(n.displayName || "").trim().toLowerCase() === device.toLowerCase();
   const found = byId.length ? byId : all.filter(same);
   if (!found.length) throw new Error(device + " isn't connected. Open OpenClaw there and try again.");
-  if (found.length > 1) throw new Error("Two or more connected devices are named " + device + ". Rename one.");
+  if (found.length > 1) throw new Error("More than one connected device is named " + device + ". Rename one.");
   const n = found[0];
   if (!(n.invocableCommands || n.commands || []).includes(OPEN_COMMAND)) {
     throw new Error(device + " isn't set up. Install this plugin there, restart OpenClaw, then approve the new command.");
