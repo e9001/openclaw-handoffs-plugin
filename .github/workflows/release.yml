@@ -5,7 +5,8 @@
 # (secret) are set. Pushes made with the default workflow token start no other workflows, so without the App
 # the release PR never gets the checks that the main-branch ruleset requires.
 #
-# Rebuild the packages of an existing tag: run this workflow manually with tag=vX.Y.Z.
+# Rebuild the packages of an existing tag: run this workflow manually with tag=vX.Y.Z (tags after v0.4.0, which
+# contain scripts/pack.sh).
 name: release
 
 on:
@@ -65,28 +66,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Build and pack plugin/ and panel/
+      - name: Build, pack and install-test plugin/ and panel/
         run: |
           set -euo pipefail
           ver="${TAG#v}"
-          mkdir -p dist
           for dir in plugin panel; do
-            id=$(node -p "require('./$dir/openclaw.plugin.json').id")
             pv=$(node -p "require('./$dir/package.json').version")
             [ "$pv" = "$ver" ] || { echo "::error::$dir/package.json says $pv, tag is $TAG"; exit 1; }
-            ( cd "$dir" && npm ci --no-audit --no-fund )
-            # The panel shows its version tag from src/build-info.js; stamp the real version before building.
-            [ ! -f "$dir/stamp.mjs" ] || ( cd "$dir" && node stamp.mjs )
-            ok=""
-            # The CLI comes from the package's own devDependencies (npx resolves it from node_modules).
-            # A first pack after build sometimes reports a stale Control UI build; rebuild and retry.
-            for attempt in 1 2 3; do
-              ( cd "$dir" && npx --no-install openclaw plugins build --root . )
-              if ( cd "$dir" && npx --no-install openclaw plugins pack --root . --out "$GITHUB_WORKSPACE/dist/$id-$ver.tgz" --json ); then ok=1; break; fi
-              rm -f "dist/$id-$ver.tgz"
-            done
-            [ -n "$ok" ] || { echo "::error::pack failed for $id"; exit 1; }
+            npm ci --prefix "$dir" --no-audit --no-fund
           done
+          bash scripts/pack.sh dist
+          bash scripts/install-test.sh dist
           ( cd dist && sha256sum -- * > SHA256SUMS )
           cat dist/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - name: Attach packages to the release
