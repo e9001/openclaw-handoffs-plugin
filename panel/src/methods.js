@@ -5,15 +5,24 @@ import { approverOf } from "../../plugin/src/approvers.js";
 import { terminalOf } from "../../plugin/src/terminal.js";
 import { issueUrl } from "./view.js";
 import { openOnDevice } from "./open-terminal.js";
+import { fetchLog } from "./session-log.js";
 
-export function methods({ db, wake, system = null, log = () => {}, info = () => {}, approvers = {}, humanName = "the operator", issueUrlTemplate = "", terminal = {}, nodes = () => null }) {
+export function methods({ db, wake, system = null, log = () => {}, info = () => {}, approvers = {}, humanName = "the operator", issueUrlTemplate = "", terminal = {}, nodes = () => null, logDir = "" }) {
   // Who is answering: a configured approver profile, or any authenticated operator when none are configured.
   const whoOf = (_p, o) => approverOf(o, approvers, humanName);
   const withLink = (h) => (h ? { ...h, ...(h.issue ? { issueLink: issueUrl(h.issue, issueUrlTemplate) } : {}), terminal: terminalOf(h, terminal) } : h);
+  // Where the session's output is: fetched from the paired device when there is one, else the configured location.
+  const outputOf = async (h) => {
+    const term = terminalOf(h, terminal);
+    if (!term?.canOpen || !logDir) return term;
+    try { return { ...term, log: await fetchLog(nodes(), term.device, term.session, logDir), device: "", machine: "" }; }
+    catch (e) { info(`${h.id} no session log: ${e?.message}`); return term; }
+  };
   const deliver = (h, message, key) => {
     const t0 = Date.now();
     return Promise.resolve()
-      .then(() => wake(h.sessionKey, message, { system, log, key }))
+      .then(() => (typeof message === "function" ? outputOf(h).then(message) : message))
+      .then((msg) => wake(h.sessionKey, msg, { system, log, key }))
       .then((w) => { db().markDelivery(h.id, w.ok ? "" : w.error); info(`${key} ${w.ok ? `delivered via ${w.via}` : `not delivered: ${w.error}`} (${Date.now() - t0} ms)`); return w; })
       .catch((e) => { try { db().markDelivery(h.id, e?.message || String(e)); } catch {} return { ok: false, error: e?.message }; });
   };
@@ -25,7 +34,7 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       if (h.repeat) return { ok: true, handoff: h, repeat: true };
       if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
       // Reply at once; wake in the background (the panel re-reads delivery on its next refresh).
-      deliver(h, kind === "done" ? doneMessage(h, by, terminalOf(h, terminal)) : sendBackMessage(h, by), `${h.id} ${kind}`);
+      deliver(h, (term) => (kind === "done" ? doneMessage(h, by, term) : sendBackMessage(h, by, term)), `${h.id} ${kind}`);
       return { ok: true, handoff: h, delivering: true };
     } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
   };
@@ -66,7 +75,7 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       try {
         const h = db().comment(p.id, p.text || "", by);
         if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
-        deliver(h, commentMessage(h, by, String(p.text).trim().slice(0, 4000)), `${h.id} comment ${h.chain.length}`);
+        deliver(h, (term) => commentMessage(h, by, String(p.text).trim().slice(0, 4000), term), `${h.id} comment ${h.chain.length}`);
         return { ok: true, handoff: h, delivering: true };
       } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
     },

@@ -11,7 +11,7 @@
 //   create {...}            for scripts and services that hit a step only a human can do (scripts/handoff.mjs)
 // Config: approvers {profileId: name} (empty = any authenticated operator), humanName, issueUrlTemplate, terminal {session, command, remote, log}.
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { defineToolPlugin } from "openclaw/plugin-sdk/tool-plugin";
 import { openStore } from "../plugin/src/store.js";
 import { wake } from "../plugin/src/wake.js";
@@ -19,6 +19,7 @@ import { humanName } from "../plugin/src/messages.js";
 import { paramsOf } from "../plugin/src/approvers.js";
 import { methods } from "./src/methods.js";
 import { openTerminalCommand, openTerminalPolicy } from "./src/open-terminal.js";
+import { readLogCommand } from "./src/session-log.js";
 
 export const PLUGIN_ID = "openclaw-handoffs-panel";
 const SCOPE = "operator.admin";
@@ -50,12 +51,13 @@ entry.register = function register(api) {
   try { baseRegister?.call(this, api); } catch (e) { api.logger?.warn?.(`[${PLUGIN_ID}] base register: ${e?.message}`); }
   const cfg = api.pluginConfig || {};
   const m = methods({
-    db, wake, approvers: cfg.approvers, humanName: humanName(cfg.humanName), issueUrlTemplate: cfg.issueUrlTemplate, terminal: cfg.terminal, system: api.runtime?.system || null, nodes: () => api.runtime?.nodes || null,
+    db, wake, approvers: cfg.approvers, humanName: humanName(cfg.humanName), issueUrlTemplate: cfg.issueUrlTemplate, terminal: cfg.terminal, system: api.runtime?.system || null, nodes: () => api.runtime?.nodes || null, logDir: join(dirname(DB_FILE), "session-logs"),
     log: (s) => api.logger?.warn?.(`[${PLUGIN_ID}] ${s}`), info: (s) => api.logger?.info?.(`[${PLUGIN_ID}] ${s}`),
   });
   for (const [name, fn] of Object.entries(m)) api.registerGatewayMethod?.(`${PLUGIN_ID}.${name}`, async (o) => fn(paramsOf(o), o), { scope: SCOPE });
-  // On a paired device this plugin only provides the command; in the Gateway, the policy in front of it.
+  // On a paired device this plugin only provides the two commands; in the Gateway, the policy in front of them.
   api.registerNodeHostCommand?.(openTerminalCommand());
+  api.registerNodeHostCommand?.(readLogCommand());
   api.registerNodeInvokePolicy?.(openTerminalPolicy());
   api.logger?.info?.(`[${PLUGIN_ID}] registered (db ${DB_FILE})`);
 };

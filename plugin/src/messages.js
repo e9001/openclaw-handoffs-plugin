@@ -17,17 +17,18 @@ export const doneMessage = (h, by, term = null) =>
   `Start your reply with "${h.id} done:" and the result of your check in a few words. Comment on the linked issue if its state changed.`;
 
 // Sent back: the human wants the agent to handle it (e.g. "try it yourself").
-export const sendBackMessage = (h, by) =>
+export const sendBackMessage = (h, by, term = null) =>
   `Hand-off ${h.id} sent back by ${by} with comment: "${h.response}". It was: ${what(h)} ` +
   `Follow the comment. When it asks you to do it yourself: attempt it now with your own tools. A command that needs approval goes ` +
   `through the normal exec approval (an approval card is fine; the comment is the go-ahead to try, not a bypass of review). ` +
   `If it truly can't be done from here (a login, permission, device or UI only a human has), say exactly why in one or two lines, and ` +
-  `create a new hand-off only if you can make it smaller or clearer. Start your reply with "${h.id} sent back:" and what you did.`;
+  `create a new hand-off only if you can make it smaller or clearer. ${logHint(term, by)}Start your reply with "${h.id} sent back:" and what you did.`;
 
 // A comment on a pending hand-off: a note, not an answer. The hand-off stays pending.
-export const commentMessage = (h, by, text) =>
+export const commentMessage = (h, by, text, term = null) =>
   `Comment on hand-off ${h.id} from ${by}: "${text}". This is a comment, not an answer: ${h.id} is still pending and nothing is done or sent back. ` +
   `It is: ${what(h)} Read the comment; if it asks something, reply with handoff_comment on ${h.id} (it stays in the same chain). ` +
+  logHint(term, by) +
   `Do not treat ${h.id} as finished.`;
 
 // Reassess: the operator asks the asking session to re-check a pending hand-off against the current state.

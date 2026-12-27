@@ -12,11 +12,12 @@ const withRoot = async (fn) => { const root = mkdtempSync(join(tmpdir(), "oho-te
 
 test("device: writes a private script for the session and opens it; nothing else is accepted", () => withRoot(async (root) => {
   const opened = [];
-  const c = openTerminalCommand({ root, platform: "darwin", tmux: () => "/opt/x y/tmux", open: async (f) => { opened.push({ f, text: readFileSync(f, "utf8"), mode: statSync(f).mode & 0o777 }); } });
+  const c = openTerminalCommand({ root, logDir: join(root, "logs"), platform: "darwin", tmux: () => "/opt/x y/tmux", open: async (f) => { opened.push({ f, text: readFileSync(f, "utf8"), mode: statSync(f).mode & 0o777 }); } });
   expect(JSON.parse(await c.handle('{"session":"H-12"}'))).toEqual({ ok: true, session: "H-12" });
   expect(opened[0].f.endsWith("/H-12.command")).toBe(true);
   expect(opened[0].mode).toBe(0o700);
-  expect(opened[0].text).toMatch(/\nexec '\/opt\/x y\/tmux' new-session -A -s H-12\n$/);
+  expect(opened[0].text).toMatch(/\nexec '\/opt\/x y\/tmux' new-session -A -s H-12 \\; pipe-pane '.*H-12\.log.*'\n$/);
+  expect(statSync(join(root, "logs", "H-12.log")).mode & 0o777).toBe(0o600);
   for (const session of BAD) expect(JSON.parse(await c.handle(JSON.stringify({ session }))).ok).toBe(false);
   expect(JSON.parse(await c.handle('{"session":"H-1","command":"x"}')).ok).toBe(false);
   expect(JSON.parse(await c.handle("not json")).ok).toBe(false);
@@ -24,9 +25,9 @@ test("device: writes a private script for the session and opens it; nothing else
 }));
 
 test("device: a failed open cleans up; no tmux and other systems are reported", () => withRoot(async (root) => {
-  const c = openTerminalCommand({ root, platform: "darwin", tmux: () => "/bin/tmux", open: async () => { throw new Error("no app"); } });
+  const c = openTerminalCommand({ root, logDir: join(root, "logs"), platform: "darwin", tmux: () => "/bin/tmux", open: async () => { throw new Error("no app"); } });
   expect(JSON.parse(await c.handle('{"session":"H-1"}')).error).toMatch(/no app/);
-  expect(readdirSync(root)).toEqual([]);
+  expect(readdirSync(root)).toEqual(["logs"]);
   expect(JSON.parse(await openTerminalCommand({ root, platform: "darwin", tmux: () => "" }).handle('{"session":"H-1"}')).error).toMatch(/tmux isn't installed/);
   expect(openTerminalCommand({ platform: "linux" }).isAvailable()).toBe(false);
 }));

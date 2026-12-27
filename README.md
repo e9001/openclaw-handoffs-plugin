@@ -66,6 +66,11 @@ Set under `plugins.entries.<id>.config` in your OpenClaw config.
 Set `device` on a command hand-off to a paired OpenClaw device's name or node id. **Open terminal** opens the
 hand-off's tmux session there. It doesn't run the command; paste it yourself.
 
+tmux records that session on the device, in `~/.openclaw/handoffs/session-logs`. On **Done**, **Send back** or a comment,
+the Gateway copies the log (last 256 KB) to its own `session-logs` folder, next to the hand-offs database, and tells the
+asking session where it is. Logs hold everything shown on screen, including secrets. Both folders are private to your
+user. Opening a terminal deletes the device's logs older than 7 days; the Gateway's copies stay until you delete them.
+
 Needs macOS and tmux. Set up once:
 
 1. Install and enable `openclaw-handoffs-panel` on the device, then restart its node. If the Mac has only the OpenClaw
