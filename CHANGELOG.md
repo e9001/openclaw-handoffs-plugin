@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.4.0...v0.5.0) (2026-12-27)
+
+
+### Features
+
+* copy a terminal command named after the hand-off ([#33](https://github.com/e9001/openclaw-handoffs-plugin/issues/33)) ([6432c54](https://github.com/e9001/openclaw-handoffs-plugin/commit/6432c546c5eb64ac76ca7b9ebdfda861f673e3d9))
+
 ## [0.4.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.3.1...v0.4.0) (2026-12-27)
 
 
