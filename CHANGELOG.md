@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.3.1...v0.4.0) (2026-12-27)
+
+
+### Features
+
+* **panel:** clearer, accessible Hand-offs panel ([#31](https://github.com/e9001/openclaw-handoffs-plugin/issues/31)) ([7dc55b0](https://github.com/e9001/openclaw-handoffs-plugin/commit/7dc55b02cdac199ba8653442f238cf48ba999cdd))
+
 ## [0.3.1](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.3.0...v0.3.1) (2026-12-27)
 
 
