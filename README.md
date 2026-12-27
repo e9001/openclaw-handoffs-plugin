@@ -17,6 +17,8 @@ Two plugins live in this repo:
 
 - **Done** (optional note): the asking session is woken to verify the change and continue.
 - **Send back** (comment required, e.g. "Try it yourself."): the asking session is woken to follow the comment.
+- **Reassess** (optional note): the asking session re-checks the item, then updates, confirms or withdraws it.
+- **Comment**: wakes the asking session; the item stays pending.
 - **Withdraw**: closes the item without waking anyone.
 
 The first answer stands. Pending items are ranked across sessions: blocking first, then issue priority (P1-P3),
@@ -60,6 +62,34 @@ Set under `plugins.entries.<id>.config` in your OpenClaw config.
   - `log` (default off): where the session's output is logged, e.g. `"~/.tmux-logs/{session}.*.log"`. Shown on the
     hand-off, and given to the asking session when you press Done. Set it only if your terminal writes such a log.
     Logs hold everything shown on screen, including secrets, so keep the folder private.
+
+### Open terminal on a paired device
+
+Set `device` on a command hand-off to a paired OpenClaw device's name or node id. **Open terminal** opens the
+hand-off's tmux session there. It doesn't run the command; paste it yourself.
+
+tmux records that session on the device, in `~/.openclaw/handoffs/session-logs`. On **Done**, **Send back** or a comment,
+the Gateway copies the log (last 256 KB) to its own `session-logs` folder, next to the hand-offs database, and tells the
+asking session where it is. Logs hold everything shown on screen, including secrets. Both folders are private to your
+user. Opening a terminal deletes the device's logs older than 7 days; the Gateway's copies stay until you delete them.
+
+Needs macOS and tmux. Set up once:
+
+1. Install and enable `openclaw-handoffs-panel` on the device, then restart its node. If the Mac has only the OpenClaw
+   app, use the OpenClaw inside it, then quit and reopen the app:
+
+   ```bash
+   R=/Applications/OpenClaw.app/Contents/Resources/runtime
+   CLI=$(find "$R" -maxdepth 5 -name openclaw.mjs | head -1)
+   oc() { OPENCLAW_SQLITE_LIBRARY="$R/lib/libsqlite3.dylib" "$R/bin/bun" --no-install "$CLI" "$@"; }
+   oc plugins install npm-pack:./openclaw-handoffs-panel-<version>.tgz
+   oc plugins enable openclaw-handoffs-panel
+   ```
+
+2. On the Gateway, run `openclaw nodes pending`. If the device is listed, run `openclaw nodes approve <nodeRequestId>`.
+
+Opens in your default app for `.command` files, usually Terminal. Some apps ask first. Changing `terminal.command`
+hides the button.
 
 ## Develop
 

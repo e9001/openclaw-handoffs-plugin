@@ -4,11 +4,29 @@ import { rankPending } from "../../plugin/src/rank.js";
 import { approverOf } from "../../plugin/src/approvers.js";
 import { terminalOf } from "../../plugin/src/terminal.js";
 import { issueUrl } from "./view.js";
+import { openOnDevice } from "./open-terminal.js";
+import { fetchLog } from "./session-log.js";
 
-export function methods({ db, wake, system = null, log = () => {}, info = () => {}, approvers = {}, humanName = "the operator", issueUrlTemplate = "", terminal = {} }) {
+export function methods({ db, wake, system = null, log = () => {}, info = () => {}, approvers = {}, humanName = "the operator", issueUrlTemplate = "", terminal = {}, nodes = () => null, logDir = "", logWaitMs = 6000 }) {
   // Who is answering: a configured approver profile, or any authenticated operator when none are configured.
   const whoOf = (_p, o) => approverOf(o, approvers, humanName);
   const withLink = (h) => (h ? { ...h, ...(h.issue ? { issueLink: issueUrl(h.issue, issueUrlTemplate) } : {}), terminal: terminalOf(h, terminal) } : h);
+  // Where the session's output is: fetched from the paired device when there is one, else the configured location.
+  const outputOf = async (h) => {
+    const term = terminalOf(h, terminal);
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("the device took too long")), logWaitMs); });
+    try { return { ...term, log: await Promise.race([fetchLog(nodes(), term.device, term.session, logDir), late]), device: "", machine: "" }; }
+    catch (e) { info(`${h.id} no session log: ${e?.message}`); return term; }
+    finally { clearTimeout(timer); }
+  };
+  // OpenClaw refuses device calls once the request has been answered, so the log is fetched before replying.
+  // The answer is already saved by then. Without a paired device it replies at once.
+  const withOutput = (h, send) => {
+    const term = terminalOf(h, terminal), reply = { ok: true, handoff: h, delivering: true };
+    if (!term?.canOpen || !logDir) { send(term); return reply; }
+    return outputOf(h).then((t) => { send(t); return reply; });
+  };
   const deliver = (h, message, key) => {
     const t0 = Date.now();
     return Promise.resolve()
@@ -23,9 +41,8 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       const h = kind === "done" ? db().done(p.id, p.note || "", by) : db().sendBack(p.id, p.comment || "", by);
       if (h.repeat) return { ok: true, handoff: h, repeat: true };
       if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
-      // Reply at once; wake in the background (the panel re-reads delivery on its next refresh).
-      deliver(h, kind === "done" ? doneMessage(h, by, terminalOf(h, terminal)) : sendBackMessage(h, by), `${h.id} ${kind}`);
-      return { ok: true, handoff: h, delivering: true };
+      // Wake in the background (the panel re-reads delivery on its next refresh).
+      return withOutput(h, (term) => { deliver(h, kind === "done" ? doneMessage(h, by, term) : sendBackMessage(h, by, term), `${h.id} ${kind}`); });
     } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
   };
   return {
@@ -39,6 +56,18 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       return { handoffs: rows.map(withLink), counts: db().counts(), fetchedAt: Date.now() };
     },
     get: (p) => ({ handoff: withLink(db().get(p.id)) }),
+    // Opens a terminal app on the hand-off's paired device, in its session. Runs nothing from the hand-off.
+    openTerminal: async (p, o) => {
+      if (!whoOf(p, o)) return { ok: false, httpStatus: 403, message: "Your account can't open a terminal from hand-offs." };
+      const h = db().get(p.id);
+      const term = h?.state === "pending" ? terminalOf(h, terminal) : null;
+      if (!term?.canOpen) return { ok: false, httpStatus: 409, message: "This hand-off has no paired device to open a terminal on." };
+      try {
+        await openOnDevice(nodes(), term.device, term.session);
+        info(`${h.id} terminal opened`);
+        return { ok: true, session: term.session, device: term.device };
+      } catch (e) { log(`${h.id} terminal not opened: ${e?.message}`); return { ok: false, httpStatus: 409, message: e?.message || String(e) }; }
+    },
     done: answer("done"),
     sendBack: answer("sendBack"),
     withdraw: (p, o) => {
@@ -53,8 +82,7 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       try {
         const h = db().comment(p.id, p.text || "", by);
         if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
-        deliver(h, commentMessage(h, by, String(p.text).trim().slice(0, 4000)), `${h.id} comment ${h.chain.length}`);
-        return { ok: true, handoff: h, delivering: true };
+        return withOutput(h, (term) => { deliver(h, commentMessage(h, by, String(p.text).trim().slice(0, 4000), term), `${h.id} comment ${h.chain.length}`); });
       } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
     },
     // Ask the asking session to re-check a pending hand-off; it shows "reassessing" until the session answers or the timeout.
