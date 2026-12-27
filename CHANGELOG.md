@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.1.2...v0.2.0) (2026-12-27)
+
+
+### Features
+
+* comment on pending hand-offs with an activity chain ([#22](https://github.com/e9001/openclaw-handoffs-plugin/issues/22)) ([e2812af](https://github.com/e9001/openclaw-handoffs-plugin/commit/e2812af9751de94ac6decd550072b107528fda6a))
+
 ## [0.1.2](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.1.1...v0.1.2) (2026-12-18)
 
 
