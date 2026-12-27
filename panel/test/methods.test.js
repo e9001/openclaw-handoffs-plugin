@@ -14,6 +14,18 @@ function setup() {
   return { s, m, woken };
 }
 
+test("terminal command: on command hand-offs only; the log location reaches the asking session on Done", async () => {
+  const s = openStore(":memory:"), woken = [];
+  const m = methods({ db: () => s, terminal: { log: "~/logs/{session}.log" }, wake: async (_k, msg) => { woken.push(msg); return { ok: true, via: "test" }; } });
+  const c = s.create({ title: "Run it", command: "echo hi", sessionKey: "agent:main:main" });
+  const t = s.create({ title: "Click it", steps: "1. Click" });
+  expect(m.get({ id: c.id }).handoff.terminal.command).toBe("tmux new -A -s H-1");
+  expect(m.list({}).handoffs.find((x) => x.id === t.id).terminal).toBe(null);
+  m.done({ id: c.id }, SAM);
+  await tick();
+  expect(woken[0]).toMatch(/~\/logs\/H-1\.log/);
+});
+
 test("send back with a comment wakes the asking session and records delivery", async () => {
   const { s, m, woken } = setup();
   const h = s.create({ title: "Enable timer", command: "systemctl --user enable --now x.timer", sessionKey: "agent:main:dashboard:abc" });

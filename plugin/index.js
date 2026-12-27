@@ -30,6 +30,7 @@ const CREATE_PARAMS = () => Type.Object({
   commands: Type.Optional(Type.Array(Type.String(), { maxItems: 20, description: "Several commands to run in order, one per entry; each gets its own copy box. A leading `# ...` line in an entry is shown as its caption. Use instead of `command`." })),
   steps: Type.Optional(Type.String({ description: "Numbered steps for a task (markdown ok), with exact names, URLs and values. Every hand-off needs `command`/`commands` or `steps`." })),
   location: Type.Optional(Type.String({ description: "Where: host (e.g. openclaw-gateway over SSH), URL, or page (Control UI → Automations)." })),
+  machine: Type.Optional(Type.String({ description: "Only when a command must run on another machine: its SSH name, as host or user@host. Adds an ssh form of the terminal command. Leave out for the operator's own computer or if you don't know the name." })),
   why: Type.Optional(Type.String({ description: "One line: why it needs a human (e.g. exec review denied: persistence) and what waits on it." })),
   blocking: Type.Optional(Type.Boolean({ description: "Does work in this session wait on it? Default true." })),
   issue: Type.Optional(Type.String({ description: "Related issue, e.g. 42 or its URL." })),
@@ -50,6 +51,7 @@ const UPDATE_PARAMS = () => Type.Object({
   commands: Type.Optional(Type.Array(Type.String(), { maxItems: 20, description: "New list of commands (replaces all commands)." })),
   steps: Type.Optional(Type.String({ description: "New steps (markdown ok)." })),
   location: Type.Optional(Type.String({ description: "New location." })),
+  machine: Type.Optional(Type.String({ description: "New machine (host or user@host); empty clears it." })),
   why: Type.Optional(Type.String({ description: "New reason." })),
 }, { additionalProperties: false });
 const CONFIRM_PARAMS = () => Type.Object({ id: Type.String({ description: "Hand-off ID, e.g. \"H-12\"." }), reason: Type.String({ description: "Short reason it is still needed as written." }) });

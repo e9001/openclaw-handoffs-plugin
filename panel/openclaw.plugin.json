@@ -21,6 +21,29 @@
       "issueUrlTemplate": {
         "type": "string",
         "description": "Optional https URL template with {id} (e.g. https://github.com/OWNER/REPO/issues/{id}); turns a hand-off's issue number into a link. Default: off."
+      },
+      "terminal": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The terminal command offered on command hand-offs.",
+        "properties": {
+          "session": {
+            "type": "string",
+            "description": "Name of the terminal session for a command hand-off; {id} is the hand-off's ID (default \"{id}\", e.g. H-12)."
+          },
+          "command": {
+            "type": "string",
+            "description": "Command behind Copy terminal command; {session} and {id} are filled in (default \"tmux new -A -s {session}\"). Empty hides the button."
+          },
+          "remote": {
+            "type": "string",
+            "description": "Same, when the hand-off names a machine; {machine} and {command} are filled in (default \"ssh -t {machine} {command}\")."
+          },
+          "log": {
+            "type": "string",
+            "description": "Where that session's output is logged, e.g. \"~/.tmux-logs/{session}.*.log\". Shown on the hand-off and given to the asking session on Done. Default: off."
+          }
+        }
       }
     }
   },

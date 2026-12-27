@@ -2,7 +2,7 @@
 // prepack copies the shared modules into vendor/ and points imports at them; postpack restores the sources.
 import { cpSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, renameSync } from "node:fs";
 const here = (p) => new URL(p, import.meta.url);
-const FILES = ["store", "wake", "wake-coalesce", "messages", "approvers", "rank", "commands"];
+const FILES = ["store", "wake", "wake-coalesce", "messages", "approvers", "rank", "commands", "terminal"];
 const TARGETS = [["index.js", "../plugin/src/", "./vendor/"], ["src/methods.js", "../../plugin/src/", "../vendor/"]];
 const mode = process.argv[2];
 if (mode === "pre") {

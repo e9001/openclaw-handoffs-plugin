@@ -43,6 +43,7 @@ const CSS = `
 .oho-cbox{border:1px solid var(--border,rgba(127,127,127,.3));border-radius:var(--radius-md,8px);margin:0 0 8px;overflow:hidden}
 .oho-cbar{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--border,rgba(127,127,127,.2));background:var(--bg-muted,rgba(127,127,127,.07))}
 .oho-cnum{font-family:var(--mono,monospace);font-size:12px;font-weight:600;color:var(--oho-muted)}
+.oho-tbar{border-bottom:0;border-top:1px solid var(--border,rgba(127,127,127,.2));flex-wrap:wrap}
 .oho-ccap{flex:1;font-size:12px;color:var(--oho-muted);overflow-wrap:anywhere}
 .oho-cbox .oho-cmd{border-radius:0;background:transparent}
 .oho-copy.ok{border-color:var(--oho-ok);color:var(--oho-ok)}
@@ -247,12 +248,12 @@ function mountPanel(container, ctx) {
 
   // One box per command, each with its own Copy button: pasting several lines at once over SSH doesn't run them
   // reliably one after another. Leading "# ..." lines are the caption and are not copied.
-  function copyBtn(textToCopy, label) {
+  function copyBtn(textToCopy, label, face = "Copy") {
     return h("button", { class: "b small oho-copy", type: "button", "data-k": label.replace(/\s+/g, "-"), title: label, "aria-label": label, onclick: (e) => {
       const b = e.currentTarget;
-      const reset = () => { b.textContent = "Copy"; b.classList.remove("ok"); };
+      const reset = () => { b.textContent = face; b.classList.remove("ok"); };
       Promise.resolve(navigator.clipboard?.writeText(textToCopy)).then(() => { b.textContent = "Copied"; b.classList.add("ok"); setTimeout(reset, 1500); }, () => { b.textContent = "Copy failed"; setTimeout(reset, 2500); });
-    } }, "Copy");
+    } }, face);
   }
   const rich = (text) => inlineParts(text).map((p) => (p.code != null ? h("code", null, p.code) : p.bold != null ? h("b", null, linkify(p.bold)) : linkify(p.text)));
   const moreBtn = (key, label) => h("button", { class: "b small", type: "button", "data-k": key, "aria-expanded": String(expanded.has(key)), onclick: () => { if (!expanded.delete(key)) expanded.add(key); want = key; render(); } }, expanded.has(key) ? "Show fewer" : label);
@@ -281,9 +282,18 @@ function mountPanel(container, ctx) {
     // Where and why first: you need to know where to run it before reading the command.
     const kv = [];
     if (x.location) kv.push(h("div", { class: "k" }, "Where"), h("div", { class: "v" }, rich(x.location)));
+    if (x.machine) kv.push(h("div", { class: "k" }, "Machine"), h("div", { class: "v" }, h("code", null, x.machine)));
     if (x.why) kv.push(h("div", { class: "k" }, "Why you"), h("div", { class: "v" }, rich(x.why)));
     if (kv.length) out.push(h("div", { class: "oho-kv" }, kv));
     const cmds = commandsOf(x);
+    const term = x.state === "pending" ? x.terminal : null;
+    if (term) {
+      out.push(h("h3", { class: "oho-sec" }, "Terminal (optional)"),
+        h("div", { class: "oho-hint" }, `Opens a terminal session named ${term.session}${term.machine ? ` on ${term.machine}` : ""}. Run it first, then the command${cmds.length > 1 ? "s" : ""} below. Running it again returns to the same session.`),
+        h("div", { class: "oho-cbox" },
+          h("pre", { class: "oho-cmd" }, term.command),
+          h("div", { class: "oho-cbar oho-tbar" }, h("span", { class: "oho-ccap" }, term.log ? ["Output log: ", h("code", null, term.log)] : ""), copyBtn(term.command, "Copy terminal command", "Copy terminal command"))));
+    }
     if (cmds.length) {
       out.push(h("h3", { class: "oho-sec" }, cmds.length > 1 ? `Commands (${cmds.length})` : "Command"));
       if (cmds.length > 1) out.push(h("div", { class: "oho-hint" }, "Run one at a time, in order. Wait for each to finish before pasting the next."));
