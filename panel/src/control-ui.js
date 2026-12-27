@@ -59,6 +59,7 @@ const CSS = `
 .oho button.b{font:inherit;padding:5px 12px;border-radius:var(--radius-md,8px);border:1px solid var(--border,rgba(127,127,127,.35));background:var(--card,transparent);color:var(--text,inherit);cursor:pointer}
 .oho button.b:hover:not(:disabled){background:var(--bg-hover,rgba(127,127,127,.12))}
 .oho button.b.primary{background:var(--oho-accent);border-color:var(--oho-accent);color:var(--accent-foreground,light-dark(#fff,#0d1117));font-weight:600}
+.oho button.b.primary:hover:not(:disabled){background:var(--oho-accent);filter:brightness(1.08)}
 .oho button.b.small{padding:2px 8px;font-size:12px}
 .oho button.b:disabled{opacity:.5;cursor:default}
 .oho textarea{width:100%;min-height:52px;font:inherit;background:var(--card,transparent);color:var(--text,inherit);border:1px solid var(--border,rgba(127,127,127,.35));border-radius:var(--radius-md,8px);padding:6px 8px;margin-top:4px}
