@@ -69,8 +69,18 @@ it yourself. The device accepts only a session name.
 
 The device needs macOS and tmux. Set it up once:
 
-1. Install and enable `openclaw-handoffs-panel` on the device, then restart its node.
-2. On the Gateway, run `openclaw nodes pending`, then `openclaw nodes approve <nodeRequestId>`.
+1. Install and enable `openclaw-handoffs-panel` on the device, then restart its node. If the Mac has only the OpenClaw
+   app, use the OpenClaw inside it, then quit and reopen the app:
+
+   ```bash
+   R=/Applications/OpenClaw.app/Contents/Resources/runtime
+   CLI=$(find "$R" -maxdepth 5 -name openclaw.mjs | head -1)
+   oc() { OPENCLAW_SQLITE_LIBRARY="$R/lib/libsqlite3.dylib" "$R/bin/bun" --no-install "$CLI" "$@"; }
+   oc plugins install npm-pack:./openclaw-handoffs-panel-<version>.tgz
+   oc plugins enable openclaw-handoffs-panel
+   ```
+
+2. On the Gateway, run `openclaw nodes pending`. If the device is listed, run `openclaw nodes approve <nodeRequestId>`.
 
 macOS opens the session in the app set for `.command` files (Terminal by default). Some terminal apps ask first.
 The button is hidden when `terminal.command` is changed from its default.
