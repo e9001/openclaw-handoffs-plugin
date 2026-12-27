@@ -53,6 +53,8 @@ jobs:
           node-version: 24
       - name: Install
         run: npm ci
+      - name: Stamp build info
+        run: node stamp.mjs
       - name: Bundle the Control UI entry
         run: npx esbuild src/control-ui.js --bundle --format=esm --outfile=dist/control-ui/index.js
 
