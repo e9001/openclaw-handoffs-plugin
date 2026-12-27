@@ -3,7 +3,7 @@
 // yourself."). Either wakes the asking session. The list lives outside any session, so a snoozed or archived session's
 // hand-off still shows here and in the session-header chip.
 import BUILD from "./build-info.js";
-import { SEND_BACK_PRESETS, STATE_LABEL, ago, pendingFor, chipText, chipTitle, chipLabel, deliveryText, linkTarget, nextPending, sessionHref, commandsOf, captionOf, stepBlocks, inlineParts, chainFor, ENTRY_LABEL, markerOf } from "./view.js";
+import { SEND_BACK_PRESETS, STATE_LABEL, ago, pendingFor, chipText, chipTitle, chipLabel, deliveryText, linkTarget, nextPending, sessionHref, commandsOf, captionOf, stepBlocks, inlineParts, chainFor, ENTRY_LABEL, ACTION, NONE_WAITING, markerOf, wakeError, headOf } from "./view.js";
 
 const PLUGIN_ID = "openclaw-handoffs-panel";
 const M = (n) => `${PLUGIN_ID}.${n}`;
@@ -12,62 +12,81 @@ const CHIP_POLL_MS = 30000;
 const REQ_MS = 20000;
 const BUILD_LABEL = [BUILD.version && `v${BUILD.version}`, BUILD.commit].filter(Boolean).join(" · ");
 
+// Theme colours, with readable fallbacks for both schemes when the host sets none.
+const COLORS = `--oho-muted:var(--muted,light-dark(#5f6368,#a5a9b0));--oho-accent:var(--accent,light-dark(#1a7f37,#3fb950));--oho-warn:var(--warn,light-dark(#8a5a00,#d29922));--oho-bad:var(--danger,light-dark(#b3261e,#ff7b72));--oho-ok:var(--ok,light-dark(#1a7f37,#3fb950));`;
 const CSS = `
+.oho,.oho-chip{${COLORS}}
 .oho{display:flex;flex-direction:column;height:100%;min-height:0;width:100%;overflow:hidden;font-family:var(--font-body,inherit);color:var(--text,inherit);font-size:13px;line-height:1.45}
 .oho *{box-sizing:border-box;min-width:0}
 .oho-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border,rgba(127,127,127,.25));flex:none}
 .oho-title{font-weight:600;color:var(--text-strong,var(--text));flex:1}
 .oho-tabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--border,rgba(127,127,127,.25));flex:none}
-.oho-tab{font:inherit;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted,#888);padding:4px 8px;cursor:pointer}.oho-tab.on{color:var(--text-strong,inherit);border-color:var(--accent,#3c3)}
+.oho-tab{font:inherit;background:none;border:0;border-bottom:2px solid transparent;color:var(--oho-muted);padding:4px 8px;cursor:pointer}.oho-tab.on{color:var(--text-strong,inherit);border-color:var(--oho-accent)}
 .oho-body{flex:1;min-height:0;overflow:auto;padding:8px 10px 14px;overscroll-behavior:contain}
-.oho-empty{color:var(--muted,#888);text-align:center;padding:28px 8px}
+.oho-empty{color:var(--oho-muted);text-align:center;padding:28px 8px}
 .oho-row{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card,transparent);border:1px solid var(--border,rgba(127,127,127,.25));border-radius:var(--radius-md,8px);padding:6px 10px;margin:0 0 6px;cursor:pointer}
-.oho-row:hover{border-color:var(--accent,#3c3)}.oho-row.closed{opacity:.65}
+.oho-row:hover{border-color:var(--oho-accent)}.oho-row.closed .oho-rt{color:var(--oho-muted)}
 .oho-row .id{font-family:var(--mono,monospace);font-weight:600;margin-right:6px}
-.oho-rank{font-family:var(--mono,monospace);font-size:11.5px;color:var(--muted,#888);margin-right:6px}
-.oho-row .t{float:right;color:var(--muted,#888);font-size:11.5px}
-.oho-row .m{color:var(--muted,#888);font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.oho-tag{display:inline-block;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:0 6px;border-radius:9px;border:1px solid var(--border,rgba(127,127,127,.4));color:var(--muted,#888);margin-right:6px}
-.oho-tag.cmd{border-color:var(--accent,#3c3);color:var(--accent,#3c3)}.oho-tag.block{border-color:var(--warn,#d29922);color:var(--warn,#d29922)}
+.oho-rank{font-family:var(--mono,monospace);font-size:12px;color:var(--oho-muted);margin-right:6px}
+.oho-top{display:flex;align-items:flex-start;gap:8px}.oho-tl{flex:1;display:flex;flex-wrap:wrap;align-items:center;row-gap:3px}.oho-rt{overflow-wrap:anywhere}
+.oho-row .t{flex:none;white-space:nowrap;color:var(--oho-muted);font-size:12px}
+.oho-row .m{color:var(--oho-muted);font-size:12px;margin-top:2px;overflow-wrap:anywhere}
+.oho-tag{display:inline-block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:0 6px;border-radius:9px;border:1px solid var(--border,rgba(127,127,127,.4));color:var(--oho-muted);margin-right:6px}
+.oho-tag.cmd{border-color:var(--oho-accent);color:var(--oho-accent)}.oho-tag.block{border-color:var(--oho-warn);color:var(--oho-warn)}
 .oho-back{font:inherit;font-size:12px;background:none;border:0;color:var(--accent,inherit);cursor:pointer;padding:0 0 6px}
 .oho-h{font-size:15px;font-weight:600;line-height:1.35;margin:2px 0 6px;overflow-wrap:anywhere;color:var(--text-strong,inherit)}
-.oho-hid{font-family:var(--mono,monospace);font-size:12px;font-weight:500;color:var(--muted,#888);margin-right:6px}
+.oho-hid{font-family:var(--mono,monospace);font-size:12px;font-weight:500;color:var(--oho-muted);margin-right:6px}
 .oho-tags{margin:0 0 10px}
 .oho-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 4px;padding:8px 10px;border-radius:var(--radius-md,8px);background:var(--bg-muted,rgba(127,127,127,.07))}
-.oho-kv .k{font-size:11.5px;color:var(--muted,#888);padding-top:1px;white-space:nowrap}
+.oho-kv .k{font-size:12px;color:var(--oho-muted);padding-top:1px;white-space:nowrap}
 .oho-kv .v{overflow-wrap:anywhere;white-space:pre-wrap}
 .oho-cbox{border:1px solid var(--border,rgba(127,127,127,.3));border-radius:var(--radius-md,8px);margin:0 0 8px;overflow:hidden}
 .oho-cbar{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--border,rgba(127,127,127,.2));background:var(--bg-muted,rgba(127,127,127,.07))}
-.oho-cnum{font-family:var(--mono,monospace);font-size:11.5px;font-weight:600;color:var(--muted,#888)}
-.oho-ccap{flex:1;font-size:12px;color:var(--muted,#888);overflow-wrap:anywhere}
+.oho-cnum{font-family:var(--mono,monospace);font-size:12px;font-weight:600;color:var(--oho-muted)}
+.oho-ccap{flex:1;font-size:12px;color:var(--oho-muted);overflow-wrap:anywhere}
 .oho-cbox .oho-cmd{border-radius:0;background:transparent}
-.oho-copy.ok{border-color:var(--ok,#3c3);color:var(--ok,#3c3)}
-.oho-hint{font-size:11.5px;color:var(--muted,#888);margin:-2px 0 6px}
+.oho-copy.ok{border-color:var(--oho-ok);color:var(--oho-ok)}
+.oho-hint{font-size:12px;color:var(--oho-muted);margin:-2px 0 6px}
 .oho-steps{margin:0;padding-left:22px}.oho-steps li{margin:0 0 6px;padding-left:2px;white-space:pre-wrap;overflow-wrap:anywhere}
-.oho-steps li::marker{color:var(--muted,#888);font-variant-numeric:tabular-nums}
+.oho-steps li::marker{color:var(--oho-muted);font-variant-numeric:tabular-nums}
 .oho-p{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere}
 .oho code{font-family:var(--mono,monospace);font-size:12px;padding:0 4px;border-radius:4px;background:var(--bg-muted,rgba(127,127,127,.14));overflow-wrap:anywhere}
-.oho-sec{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#888);margin:12px 0 4px}
+.oho-sec{font-weight:400;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--oho-muted);margin:12px 0 4px}
 .oho-cmd{position:relative;margin:0;padding:8px 10px;border-radius:var(--radius-md,8px);background:var(--bg-muted,rgba(127,127,127,.12));font-family:var(--mono,monospace);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .oho-txt{white-space:pre-wrap;overflow-wrap:anywhere}
-.oho-meta{font-size:11.5px;color:var(--muted,#888);overflow-wrap:anywhere}
+.oho-meta{font-size:12px;color:var(--oho-muted);overflow-wrap:anywhere}
 .oho button.b{font:inherit;padding:5px 12px;border-radius:var(--radius-md,8px);border:1px solid var(--border,rgba(127,127,127,.35));background:var(--card,transparent);color:var(--text,inherit);cursor:pointer}
 .oho button.b:hover:not(:disabled){background:var(--bg-hover,rgba(127,127,127,.12))}
-.oho button.b.primary{background:var(--accent,#3c3);border-color:var(--accent,#3c3);color:var(--accent-foreground,#fff);font-weight:600}
+.oho button.b.primary{background:var(--oho-accent);border-color:var(--oho-accent);color:var(--accent-foreground,light-dark(#fff,#0d1117));font-weight:600}
 .oho button.b.small{padding:2px 8px;font-size:12px}
 .oho button.b:disabled{opacity:.5;cursor:default}
 .oho textarea{width:100%;min-height:52px;font:inherit;background:var(--card,transparent);color:var(--text,inherit);border:1px solid var(--border,rgba(127,127,127,.35));border-radius:var(--radius-md,8px);padding:6px 8px;margin-top:4px}
 .oho-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center}
 .oho-presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .oho-box{border:1px solid var(--border,rgba(127,127,127,.3));border-radius:var(--radius-md,8px);padding:8px 10px;margin:10px 0}
-.oho-msg{margin-top:8px}.oho-bad{color:var(--danger,#c33)}.oho-ok{color:var(--ok,#3c3)}
+.oho-lab{display:block;font-weight:600}.oho-cap{font-size:12px;color:var(--oho-muted);margin-top:4px}
+.oho button.b.second{border-color:var(--oho-accent);font-weight:600}
+.oho button.b.on{border-color:var(--oho-accent);background:var(--bg-hover,rgba(127,127,127,.16))}
+.oho button.quiet{font:inherit;background:none;border:0;padding:4px 0;color:var(--oho-bad);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.oho button.quiet:disabled{opacity:.5;cursor:default}
+.oho-away{margin:22px 0 4px;padding-top:10px;border-top:1px solid var(--border,rgba(127,127,127,.25))}
+.oho-alert{border:1px solid var(--oho-bad);border-radius:var(--radius-md,8px);padding:8px 10px;margin:0 0 10px}
+.oho-alert summary{cursor:pointer;font-size:12px;color:var(--oho-muted)}
+.oho-tag.bad{border-color:var(--oho-bad);color:var(--oho-bad)}
+.oho-bar{flex:none;padding:0 12px}.oho-bar>div:not(:empty){padding:8px 0}
+.oho textarea::placeholder{color:var(--oho-muted);opacity:1}
+.oho :is(button,a,textarea,summary):focus-visible{outline:2px solid var(--oho-accent);outline-offset:2px}
+.oho-h:focus{outline:none}
+@media (max-width:640px),(pointer:coarse){.oho button:not(.oho-row),.oho summary{min-height:40px}.oho button.b.small{padding:4px 12px;min-width:40px}.oho-tab{padding:4px 12px}.oho-back{padding:0 12px 0 0}.oho summary{display:list-item;line-height:40px}.oho-presets,.oho-btns{gap:8px}}
+.oho-msg{margin-top:8px}.oho-bad{color:var(--oho-bad)}.oho-ok{color:var(--oho-ok)}
 .oho a{color:var(--link,var(--accent,inherit))}
 .oho-foot{flex:none;display:flex;justify-content:flex-end;padding:0 8px;border-top:1px solid var(--border,rgba(127,127,127,.25))}
-.oho-ver{font-family:var(--mono,monospace);font-size:11px;line-height:16px;color:var(--muted,#888)}
+.oho-ver{font-family:var(--mono,monospace);font-size:12px;line-height:16px;color:var(--oho-muted)}
 .oho-chip{display:inline-flex;align-items:center;vertical-align:middle;box-sizing:border-box;margin:0;gap:6px;height:22px;padding:0 9px;font:inherit;font-size:12px;font-weight:500;line-height:1;color:var(--text,inherit);background:var(--bg-muted,rgba(127,127,127,.08));border:1px solid transparent;border-radius:999px;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums;transition:background .12s,border-color .12s}
 .oho-chip:hover{background:var(--bg-hover,rgba(127,127,127,.16));border-color:var(--border,rgba(127,127,127,.3))}
 .oho-chip:focus-visible{outline:2px solid var(--accent,#539bf5);outline-offset:1px}
 .oho-chip[hidden]{display:none}
+@media (max-width:640px),(pointer:coarse){.oho-chip{position:relative;z-index:1}.oho-chip::after{content:"";position:absolute;inset:-5px 0 -15px}}
 .oho-chip .ic{width:13px;height:13px;flex:none;opacity:.7}
 .oho-chip .v{font-weight:600;color:var(--c,var(--text-strong,var(--text,inherit)))}
 `;
@@ -108,16 +127,25 @@ function mountPanel(container, ctx) {
   const scoped = () => !ctx.page && !!sessionKey();
   let scope = "pending"; // pending | closed
   let items = [], counts = null, error = null, selected = deep, busy = false, flash = null, disposed = false, seq = 0;
+  let loaded = false, acting = "", want = null, listTop = 0;
+  const expanded = new Set(); // long steps and commands the operator opened
   let note = "", comment = "", talk = "", reassessNote = "";
   const labels = new Map();
 
   const body = h("div", { class: "oho-body" });
-  const tabs = h("div", { class: "oho-tabs" });
+  const goTab = (id) => { scope = id; selected = null; flash = null; items = []; loaded = false; render(); load(); };
+  const tabBtns = { pending: h("button", { type: "button", onclick: () => goTab("pending") }), closed: h("button", { type: "button", onclick: () => goTab("closed") }, "Closed") };
+  const tabs = h("div", { class: "oho-tabs" }, tabBtns.pending, tabBtns.closed);
+  // Always in view and never rebuilt, so screen readers announce changes and the outcome shows at any scroll position.
+  const okMsg = h("div", { class: "oho-ok", role: "status" }), badMsg = h("div", { class: "oho-bad", role: "alert" });
   container.replaceChildren(h("div", { class: "oho" }, h("style", null, CSS),
-    h("div", { class: "oho-head" }, h("span", { class: "oho-title" }, "Hand-offs"), h("button", { class: "b small", type: "button", title: "Refresh", onclick: () => load() }, "↻")),
-    tabs, body, BUILD_LABEL ? h("div", { class: "oho-foot" }, h("span", { class: "oho-ver" }, BUILD_LABEL)) : null));
+    h("div", { class: "oho-head" }, h("span", { class: "oho-title" }, "Hand-offs"), h("button", { class: "b small", type: "button", title: "Refresh", "aria-label": "Refresh", onclick: () => load() }, "↻")),
+    tabs, h("div", { class: "oho-bar" }, okMsg, badMsg), body, BUILD_LABEL ? h("div", { class: "oho-foot" }, h("span", { class: "oho-ver" }, BUILD_LABEL)) : null));
 
-  const typing = () => { const a = container.getRootNode?.()?.activeElement || document.activeElement; return a && a.tagName === "TEXTAREA" && container.contains(a); };
+  const focused = () => { const a = container.getRootNode?.()?.activeElement || document.activeElement; return a && container.contains(a) ? a : null; };
+  const typing = () => focused()?.tagName === "TEXTAREA";
+  const openItem = (id) => { listTop = body.scrollTop; selected = id; flash = null; want = "title"; render(); body.scrollTop = 0; };
+  const closeItem = () => { want = `row-${selected}`; selected = null; flash = null; render(); body.scrollTop = listTop; };
   function labelFor(key) {
     if (!key) return "no session (script)";
     const r = host.sessions?.rows?.find?.((x) => x.key === key);
@@ -141,7 +169,7 @@ function mountPanel(container, ctx) {
       const params = { state: scope, limit: 200, ...(scoped() ? { sessionKey: sessionKey() } : scope === "pending" ? { rank: true } : {}) };
       const r = await timed(host.request(M("list"), params), REQ_MS);
       if (my !== seq || disposed) return;
-      items = r?.handoffs || []; error = null;
+      items = r?.handoffs || []; error = null; loaded = true;
       // Tab count: this session's pending count in the side panel, all pending on the page.
       counts = scoped() ? (scope === "pending" ? { pending: items.length } : counts) : r?.counts || null;
       if (scoped() && scope === "closed") timed(host.request(M("list"), { state: "pending", sessionKey: sessionKey(), limit: 200 }), REQ_MS).then((x) => { counts = { pending: (x?.handoffs || []).length }; if (!typing()) renderTabs(); }).catch(() => {});
@@ -153,68 +181,103 @@ function mountPanel(container, ctx) {
     if (!disposed && !typing()) render();
   }
 
+  // The wake runs in the background after the reply. Look again a few times and say so if it failed.
+  function watchWake(id) {
+    for (const ms of [3000, 8000, 20000]) setTimeout(async () => {
+      if (disposed) return;
+      const g = await timed(host.request(M("get"), { id }), REQ_MS).catch(() => null);
+      if (disposed || !g?.handoff?.deliveryError) return;
+      const text = `${id}: couldn't wake the asking session.`;
+      if (flash?.text === text) return;
+      flash = { ok: false, text }; renderMsg(); load();
+    }, ms);
+  }
+
   async function act(method, params, okText) {
     if (busy) return;
-    busy = true; flash = null; render();
+    const id = params.id, from = focused()?.getAttribute("data-k") || null;
+    const failedBefore = !!items.find((i) => i.id === id)?.deliveryError;
+    busy = true; acting = method; flash = null; render();
+    let moved = false;
     try {
       const r = await timed(host.request(M(method), params), REQ_MS);
       if (r?.ok === false) throw new Error(r.message || "refused");
-      const id = params.id;
       flash = { ok: true, text: okText(r) };
       note = ""; comment = ""; talk = ""; reassessNote = "";
+      if (r?.delivering && !failedBefore) watchWake(id);
       changed();
       await load();
-      const next = nextPending(items, id);
+      // A comment or a reassess leaves the item open, so stay on it; an answer moves on to the next one.
+      const next = method === "comment" || method === "reassess" ? null : nextPending(items, id);
       if (next && scope !== "closed") { selected = next; flash = { ok: true, text: `${okText(r)} Next: ${next}.` }; }
+      moved = true;
     } catch (e) { flash = { ok: false, text: e?.message || String(e) }; }
-    busy = false; render();
+    busy = false; acting = "";
+    if (from) want = moved ? "title" : from;
+    render();
+    if (moved) body.scrollTop = 0;
   }
 
   function renderTabs() {
-    const tab = (id, label) => h("button", { class: `oho-tab${scope === id ? " on" : ""}`, type: "button", onclick: () => { scope = id; selected = null; items = []; render(); load(); } }, label);
-    tabs.replaceChildren(
-      tab("pending", `${scoped() ? "This session" : "Waiting on you"}${counts ? ` (${counts.pending})` : ""}`),
-      tab("closed", "Closed"));
+    tabBtns.pending.textContent = `${scoped() ? "This session" : "Waiting on you"}${counts ? ` (${counts.pending})` : ""}`;
+    for (const [id, b] of Object.entries(tabBtns)) { b.className = `oho-tab${scope === id ? " on" : ""}`; b.setAttribute("aria-pressed", String(scope === id)); }
+  }
+
+  function renderMsg() {
+    const ok = flash?.ok ? flash.text : "", bad = flash && !flash.ok ? flash.text : "";
+    if (okMsg.textContent !== ok) okMsg.textContent = ok;
+    if (badMsg.textContent !== bad) badMsg.textContent = bad;
   }
 
   function row(x) {
-    return h("button", { class: `oho-row${x.state === "pending" ? "" : " closed"}`, type: "button", onclick: () => { selected = x.id; flash = null; render(); } },
-      h("span", { class: "t" }, ago(x.state === "pending" ? x.createdAt : x.respondedAt || x.updatedAt)),
-      x.rank ? h("span", { class: "oho-rank", title: x.rankWhy ? `Rank ${x.rank}: ${x.rankWhy}` : `Rank ${x.rank}` }, `#${x.rank}`) : null,
-      h("span", { class: "id" }, x.id),
-      x.priority ? h("span", { class: `oho-tag${x.priority === "P1" ? " block" : ""}` }, x.priority) : null,
-      x.kind === "command" ? h("span", { class: "oho-tag cmd" }, "command") : h("span", { class: "oho-tag" }, "task"),
-      x.state === "pending" && x.blocking ? h("span", { class: "oho-tag block", title: "Work in the asking session waits on this" }, "blocking") : null,
-      x.state !== "pending" ? h("span", { class: "oho-tag" }, STATE_LABEL[x.state] || x.state) : null,
-      markerOf(x) ? h("span", { class: "oho-tag", title: markerOf(x) === "reassessing" ? "The asking session is re-checking this" : "The asking session rewrote this after a reassess" }, markerOf(x)) : null,
-      h("div", null, x.title),
+    return h("button", { class: `oho-row${x.state === "pending" ? "" : " closed"}`, type: "button", "data-k": `row-${x.id}`, onclick: () => openItem(x.id) },
+      h("div", { class: "oho-top" }, h("div", { class: "oho-tl" },
+        x.rank ? h("span", { class: "oho-rank", title: x.rankWhy ? `Rank ${x.rank}: ${x.rankWhy}` : `Rank ${x.rank}` }, `#${x.rank}`) : null,
+        h("span", { class: "id" }, x.id),
+        x.priority ? h("span", { class: `oho-tag${x.priority === "P1" ? " block" : ""}` }, x.priority) : null,
+        x.kind === "command" ? h("span", { class: "oho-tag cmd" }, "command") : h("span", { class: "oho-tag" }, "task"),
+        x.state === "pending" && x.blocking ? h("span", { class: "oho-tag block", title: "Work in the asking session waits on this" }, "blocking") : null,
+        x.state !== "pending" ? h("span", { class: "oho-tag" }, STATE_LABEL[x.state] || x.state) : null,
+        markerOf(x) ? h("span", { class: "oho-tag", title: markerOf(x) === "reassessing" ? "The asking session is re-checking this" : "The asking session rewrote this after a reassess" }, markerOf(x)) : null,
+        wakeError(x) ? h("span", { class: "oho-tag bad", title: "Couldn't wake the asking session" }, "not woken") : null),
+      h("span", { class: "t" }, ago(x.state === "pending" ? x.createdAt : x.respondedAt || x.updatedAt))),
+      h("div", { class: "oho-rt" }, x.title),
       scoped() ? null : h("div", { class: "m" }, labelFor(x.sessionKey), x.rankWhy ? ` · ${x.rankWhy}` : ""));
   }
 
   // One box per command, each with its own Copy button: pasting several lines at once over SSH doesn't run them
   // reliably one after another. Leading "# ..." lines are the caption and are not copied.
   function copyBtn(textToCopy, label) {
-    return h("button", { class: "b small oho-copy", type: "button", title: label, "aria-label": label, onclick: (e) => {
+    return h("button", { class: "b small oho-copy", type: "button", "data-k": label.replace(/\s+/g, "-"), title: label, "aria-label": label, onclick: (e) => {
       const b = e.currentTarget;
       const reset = () => { b.textContent = "Copy"; b.classList.remove("ok"); };
       Promise.resolve(navigator.clipboard?.writeText(textToCopy)).then(() => { b.textContent = "Copied"; b.classList.add("ok"); setTimeout(reset, 1500); }, () => { b.textContent = "Copy failed"; setTimeout(reset, 2500); });
     } }, "Copy");
   }
   const rich = (text) => inlineParts(text).map((p) => (p.code != null ? h("code", null, p.code) : p.bold != null ? h("b", null, linkify(p.bold)) : linkify(p.text)));
-  function steps(text) {
-    return stepBlocks(text).map((b) => (b.t === "p" ? h("div", { class: "oho-p" }, rich(b.text))
-      : h(b.t, { class: "oho-steps", start: b.t === "ol" && b.start !== 1 ? b.start : null }, b.items.map((it) => h("li", null, rich(it))))));
+  const moreBtn = (key, label) => h("button", { class: "b small", type: "button", "data-k": key, "aria-expanded": String(expanded.has(key)), onclick: () => { if (!expanded.delete(key)) expanded.add(key); want = key; render(); } }, expanded.has(key) ? "Show fewer" : label);
+  function steps(text, id) {
+    return stepBlocks(text).map((b, n) => {
+      if (b.t === "p") return h("div", { class: "oho-p" }, rich(b.text));
+      const key = `steps-${id}-${n}`, cut = expanded.has(key) ? { shown: b.items, more: 0 } : headOf(b.items);
+      return [h(b.t, { class: "oho-steps", start: b.t === "ol" && b.start !== 1 ? b.start : null }, cut.shown.map((it) => h("li", null, rich(it)))),
+        headOf(b.items).more ? moreBtn(key, `Show all ${b.items.length} steps`) : null];
+    }).flat().filter(Boolean);
   }
+  const field = (id, label, area) => { area.id = `oho-${id}`; area.setAttribute("data-k", id); return [h("label", { class: "oho-lab", for: area.id }, label), area]; };
 
   function detail(x) {
-    const out = [h("button", { class: "oho-back", type: "button", onclick: () => { selected = null; flash = null; render(); } }, "← All"),
-      h("div", { class: "oho-h" }, h("span", { class: "oho-hid" }, x.id), x.title),
+    const out = [h("button", { class: "oho-back", type: "button", "data-k": "back", onclick: closeItem }, "← All"),
+      h("h2", { class: "oho-h", tabindex: "-1", "data-k": "title" }, h("span", { class: "oho-hid" }, x.id), x.title),
       h("div", { class: "oho-tags" },
         x.kind === "command" ? h("span", { class: "oho-tag cmd" }, "command") : h("span", { class: "oho-tag" }, "task"),
         x.priority ? h("span", { class: `oho-tag${x.priority === "P1" ? " block" : ""}` }, x.priority) : null,
         x.state === "pending" && x.blocking ? h("span", { class: "oho-tag block", title: "Work in the asking session waits on this" }, "blocking") : null,
         x.state !== "pending" ? h("span", { class: "oho-tag" }, STATE_LABEL[x.state] || x.state) : null,
         markerOf(x) ? h("span", { class: "oho-tag" }, markerOf(x)) : null)];
+    if (wakeError(x)) out.push(h("div", { class: "oho-alert" }, h("b", { class: "oho-bad" }, "Couldn't wake the asking session"),
+      h("div", null, "What you sent is saved here, but the session may not have seen it. Open the session from the link under From to tell it yourself."),
+      h("details", null, h("summary", { "data-k": "wake-more" }, "Error details"), h("div", { class: "oho-meta" }, wakeError(x)))));
     // Where and why first: you need to know where to run it before reading the command.
     const kv = [];
     if (x.location) kv.push(h("div", { class: "k" }, "Where"), h("div", { class: "v" }, rich(x.location)));
@@ -222,72 +285,96 @@ function mountPanel(container, ctx) {
     if (kv.length) out.push(h("div", { class: "oho-kv" }, kv));
     const cmds = commandsOf(x);
     if (cmds.length) {
-      out.push(h("div", { class: "oho-sec" }, cmds.length > 1 ? `Commands (${cmds.length})` : "Command"));
+      out.push(h("h3", { class: "oho-sec" }, cmds.length > 1 ? `Commands (${cmds.length})` : "Command"));
       if (cmds.length > 1) out.push(h("div", { class: "oho-hint" }, "Run one at a time, in order. Wait for each to finish before pasting the next."));
       cmds.forEach((c, i) => {
         const { caption, body: code } = captionOf(c);
+        const key = `cmd-${x.id}-${i}`, lines = code.split("\n"), cut = expanded.has(key) ? { shown: lines, more: 0 } : headOf(lines);
         out.push(h("div", { class: "oho-cbox" },
           h("div", { class: "oho-cbar" }, cmds.length > 1 ? h("span", { class: "oho-cnum" }, `${i + 1}`) : null,
             h("span", { class: "oho-ccap" }, caption), copyBtn(code, cmds.length > 1 ? `Copy command ${i + 1}` : "Copy command")),
-          h("pre", { class: "oho-cmd" }, code)));
+          h("pre", { class: "oho-cmd" }, cut.shown.join("\n")),
+          headOf(lines).more ? h("div", { class: "oho-cbar" }, moreBtn(key, `Show all ${lines.length} lines`), h("span", { class: "oho-ccap" }, "Copy takes the whole command.")) : null));
       });
     }
-    if (x.steps) out.push(h("div", { class: "oho-sec" }, "Steps"), ...steps(x.steps));
+    if (x.steps) out.push(h("h3", { class: "oho-sec" }, "Steps"), ...steps(x.steps, x.id));
     const iu = x.issueLink || (String(x.issue || "").startsWith("https://") ? x.issue : null);
     const href = sessionHref(x.sessionKey, location.pathname);
-    out.push(h("div", { class: "oho-sec" }, "From"), h("div", { class: "oho-meta" },
-      href ? h("a", { href, onclick: (e) => { try { if (host.ui?.openSession) { e.preventDefault(); host.ui.openSession(x.sessionKey); } } catch {} } }, labelFor(x.sessionKey)) : labelFor(x.sessionKey),
+    out.push(h("h3", { class: "oho-sec" }, "From"), h("div", { class: "oho-meta" },
+      href ? h("a", { href, "data-k": "from", onclick: (e) => { try { if (host.ui?.openSession) { e.preventDefault(); host.ui.openSession(x.sessionKey); } } catch {} } }, labelFor(x.sessionKey)) : labelFor(x.sessionKey),
       ` · ${ago(x.createdAt)}`, iu ? [" · ", h("a", { href: iu, target: "_blank", rel: "noopener noreferrer" }, x.issue.startsWith("http") ? "issue" : `#${String(x.issue).replace("#", "")}`)] : null));
     for (const l of x.links || []) out.push(h("div", { class: "oho-meta" }, linkify(l)));
 
     // Activity chain, oldest first.
     const chain = chainFor(x);
-    out.push(h("div", { class: "oho-sec" }, `Activity (${chain.length})`));
+    out.push(h("h3", { class: "oho-sec" }, `Activity (${chain.length})`));
     for (const e of chain) out.push(h("div", { class: "oho-entry" },
       h("div", { class: "oho-meta" }, h("b", null, ENTRY_LABEL[e.kind] || e.kind), ` · ${e.by || "?"} · ${ago(e.at)}`),
       e.text ? h("div", { class: "oho-txt" }, e.text) : null));
     if (x.state === "pending") {
-      const talkBox = h("textarea", { placeholder: "Comment (the hand-off stays pending)", value: talk, oninput: (e) => { talk = e.target.value; talkBtn.disabled = busy || !talk.trim(); } });
-      const talkBtn = h("button", { class: "b", type: "button", disabled: busy || !talk.trim(), onclick: () => act("comment", { id: x.id, text: talk.trim() }, (r) => `Comment added to ${x.id}.${r?.delivering ? " Waking the session." : ""}`) }, "Comment");
-      out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Comment")), talkBox, h("div", { class: "oho-btns" }, talkBtn)));
-      if (x.reassessing) {
-        out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Reassessing")), h("div", { class: "oho-meta" }, "The asking session is re-checking this against the current state. Done and Send back wait for its answer; it returns to pending on its own if it does not respond."),
-          h("div", { class: "oho-btns" }, h("button", { class: "b small", type: "button", disabled: busy, onclick: () => act("withdraw", { id: x.id, reason: "withdrawn in the panel" }, () => `${x.id} withdrawn.`) }, "Withdraw"))));
-        if (flash) out.push(h("div", { class: `oho-msg ${flash.ok ? "oho-ok" : "oho-bad"}` }, flash.text));
-        return out;
+      const label = (kind, method) => (busy && acting === method ? "Saving…" : ACTION[kind]);
+      const waking = (r, text) => (r?.delivering ? ` ${text}` : "");
+      if (x.reassessing) out.push(h("div", { class: "oho-box" }, h("b", null, "Reassessing"), h("div", { class: "oho-meta" }, wakeError(x)
+        ? "The asking session couldn't be woken, so it may not answer. This returns to pending on its own."
+        : "The asking session is re-checking this against the current state. Mark done and Send back wait for its answer; it returns to pending on its own if it does not respond.")));
+      else {
+        const noteBox = h("textarea", { placeholder: "Note or output (optional)", value: note, oninput: (e) => { note = e.target.value; } });
+        out.push(h("div", { class: "oho-box" }, field("note", ACTION.done, noteBox),
+          h("div", { class: "oho-btns" }, h("button", { class: "b primary", type: "button", "data-k": "done", disabled: busy, onclick: () => act("done", { id: x.id, note: note.trim() }, (r) => `${x.id} done.${waking(r, "Waking the session to verify.")}`) }, label("done", "done")))));
+        const presets = SEND_BACK_PRESETS.map((t) => h("button", { class: "b small", type: "button", onclick: () => { comment = t; commentBox.value = t; sync(); commentBox.focus(); commentBox.setSelectionRange(t.length, t.length); } }, t));
+        const commentBox = h("textarea", { placeholder: "Comment for the agent (required), e.g. Try it yourself.", value: comment, oninput: (e) => { comment = e.target.value; sync(); } });
+        const sendBtn = h("button", { class: "b second", type: "button", "data-k": "send", onclick: () => act("sendBack", { id: x.id, comment: comment.trim() }, (r) => `${x.id} sent back.${waking(r, "Waking the session.")}`) }, label("sendBack", "sendBack"));
+        const sync = () => { sendBtn.disabled = busy || !comment.trim(); presets.forEach((b, i) => { const on = comment === SEND_BACK_PRESETS[i]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); };
+        sync();
+        out.push(h("div", { class: "oho-box" }, field("comment", ACTION.sendBack, commentBox),
+          h("div", { class: "oho-cap", id: "oho-quick" }, "Quick comments"), h("div", { class: "oho-presets", role: "group", "aria-labelledby": "oho-quick" }, presets),
+          h("div", { class: "oho-btns" }, sendBtn)));
+        const reBox = h("textarea", { placeholder: "Comment for the agent (optional), e.g. Is this still needed?", value: reassessNote, oninput: (e) => { reassessNote = e.target.value; } });
+        // Without an asking session there is nobody to re-check it.
+        if (x.sessionKey) out.push(h("div", { class: "oho-box" }, field("reassess-note", ACTION.reassess, reBox),
+          h("div", { class: "oho-btns" }, h("button", { class: "b", type: "button", "data-k": "reassess", disabled: busy, title: "Ask the asking session to re-check this: withdraw, update or confirm", onclick: () => act("reassess", { id: x.id, comment: reassessNote.trim() }, (r) => `${x.id} is being reassessed.${waking(r, "Waking the session.")}`) }, label("reassess", "reassess")))));
       }
-      const reBox = h("textarea", { placeholder: "Comment for the agent (optional), e.g. Is this still needed?", value: reassessNote, oninput: (e) => { reassessNote = e.target.value; } });
-      // Without an asking session there is nobody to re-check it.
-      if (x.sessionKey) out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Reassess")), reBox,
-        h("div", { class: "oho-btns" }, h("button", { class: "b", type: "button", disabled: busy, title: "Ask the asking session to re-check this: withdraw, update or confirm", onclick: () => act("reassess", { id: x.id, comment: reassessNote.trim() }, (r) => `${x.id} is being reassessed.${r?.delivering ? " Waking the session." : ""}`) }, "Reassess"))));
-      const noteBox = h("textarea", { placeholder: "Note or output (optional)", value: note, oninput: (e) => { note = e.target.value; } });
-      const commentBox = h("textarea", { placeholder: "Comment for the agent (required), e.g. Try it yourself.", value: comment, oninput: (e) => { comment = e.target.value; sendBtn.disabled = busy || !comment.trim(); } });
-      const sendBtn = h("button", { class: "b", type: "button", disabled: busy || !comment.trim(), onclick: () => act("sendBack", { id: x.id, comment: comment.trim() }, (r) => `${x.id} sent back.${r?.delivering ? " Waking the session." : ""}`) }, "Send back");
-      out.push(
-        h("div", { class: "oho-box" }, h("div", null, h("b", null, "Done")), noteBox,
-          h("div", { class: "oho-btns" }, h("button", { class: "b primary", type: "button", disabled: busy, onclick: () => act("done", { id: x.id, note: note.trim() }, (r) => `${x.id} done.${r?.delivering ? " Waking the session to verify." : ""}`) }, busy ? "Saving…" : "Mark done"))),
-        h("div", { class: "oho-box" }, h("div", null, h("b", null, "Send back to the agent")),
-          h("div", { class: "oho-presets" }, SEND_BACK_PRESETS.map((t) => h("button", { class: "b small", type: "button", onclick: () => { comment = t; render(); } }, t))),
-          commentBox, h("div", { class: "oho-btns" }, sendBtn,
-            h("button", { class: "b small", type: "button", disabled: busy, title: "Close without waking the session", onclick: () => act("withdraw", { id: x.id, reason: comment.trim() || "withdrawn in the panel" }, () => `${x.id} withdrawn.`) }, "Withdraw"))));
+      const talkBox = h("textarea", { placeholder: "Comment (the hand-off stays pending)", value: talk, oninput: (e) => { talk = e.target.value; talkBtn.disabled = busy || !talk.trim(); } });
+      const talkBtn = h("button", { class: "b", type: "button", "data-k": "talk-send", disabled: busy || !talk.trim(), onclick: () => act("comment", { id: x.id, text: talk.trim() }, (r) => `Comment added to ${x.id}.${waking(r, "Waking the session.")}`) }, label("comment", "comment"));
+      out.push(h("div", { class: "oho-box" }, field("talk", ACTION.comment, talkBox), h("div", { class: "oho-btns" }, talkBtn)));
+      // Last and apart from Send back, so it is not pressed by mistake.
+      out.push(h("div", { class: "oho-away" }, h("button", { class: "quiet", type: "button", "data-k": "withdraw", disabled: busy, "aria-describedby": "oho-wd", onclick: () => act("withdraw", { id: x.id, reason: comment.trim() || "withdrawn in the panel" }, () => `${x.id} withdrawn.`) }, label("withdraw", "withdraw")),
+        h("div", { class: "oho-meta", id: "oho-wd" }, "Closes this without waking the session.")));
     } else {
       out.push(h("div", { class: "oho-meta" }, `by ${x.respondedBy || "?"} · ${ago(x.respondedAt)}${deliveryText(x) ? ` · ${deliveryText(x)}` : ""}`));
     }
-    if (flash) out.push(h("div", { class: `oho-msg ${flash.ok ? "oho-ok" : "oho-bad"}` }, flash.text));
     return out;
   }
 
-  function render() {
-    renderTabs();
-    const x = selected && items.find((i) => i.id === selected);
-    if (x) { body.replaceChildren(...detail(x)); return; }
+  function list() {
     const kids = [];
-    if (flash) kids.push(h("div", { class: `oho-msg ${flash.ok ? "oho-ok" : "oho-bad"}` }, flash.text));
-    if (error) kids.push(h("div", { class: "oho-msg oho-bad" }, `Couldn't load: ${error}`));
-    if (!items.length && !error) kids.push(h("div", { class: "oho-empty" }, scope === "closed" ? "Nothing closed yet." : scoped() ? "Nothing waiting on you from this session." : "Nothing waiting on you."));
-    if (!scoped() && scope === "pending" && items.length > 1) kids.unshift(h("div", { class: "oho-meta", style: "margin:0 0 6px" }, "Ranked across all sessions: blocking, issue priority, more asks from the same session, time waiting."));
+    if (error) kids.push(h("div", { class: "oho-alert", role: "alert" }, h("div", { class: "oho-bad" }, `Couldn't load hand-offs: ${error}`),
+      h("div", { class: "oho-btns" }, h("button", { class: "b", type: "button", "data-k": "retry", onclick: () => { error = null; render(); load(); } }, "Retry"))));
+    else if (!loaded) kids.push(h("div", { class: "oho-empty" }, "Loading hand-offs…"));
+    else if (!items.length) kids.push(h("div", { class: "oho-empty" }, scope === "closed" ? (scoped() ? "No closed hand-offs from this session." : "No closed hand-offs.") : scoped() ? `${NONE_WAITING} from this session.` : `${NONE_WAITING}.`));
+    if (!scoped() && scope === "pending" && items.length > 1) kids.push(h("div", { class: "oho-meta", style: "margin:0 0 6px" }, "Ranked across all sessions: blocking, issue priority, more asks from the same session, time waiting."));
     kids.push(...items.map(row));
-    body.replaceChildren(...kids);
+    return kids;
+  }
+
+  // Rebuilds the body, then puts keyboard focus (and the text cursor) back on the same control, or on `want`.
+  function render() {
+    const a = focused(), key = want || a?.getAttribute("data-k"), asked = !!want;
+    const caret = a?.tagName === "TEXTAREA" ? [a.selectionStart, a.selectionEnd] : null;
+    const openMore = !!body.querySelector(".oho-alert details[open]");
+    want = null;
+    renderTabs(); renderMsg();
+    const x = selected && items.find((i) => i.id === selected);
+    body.setAttribute("aria-busy", String(busy || (!loaded && !error)));
+    body.replaceChildren(...(x ? detail(x) : list()));
+    if (openMore) body.querySelector(".oho-alert details")?.setAttribute("open", "");
+    if (!key) return;
+    const find = (k) => body.querySelector(`[data-k="${k}"]`);
+    let el = find(key);
+    if (asked && (!el || el.disabled)) el = find("title");
+    if (!el || el.disabled) return;
+    el.focus({ preventScroll: true });
+    if (caret && el.tagName === "TEXTAREA") el.setSelectionRange(...caret);
   }
 
   const onChange = () => { if (!disposed) load(); };
@@ -298,7 +385,7 @@ function mountPanel(container, ctx) {
     update(next) {
       const prev = sessionKey();
       props = next.props || {};
-      if (sessionKey() !== prev) { selected = null; items = []; counts = null; load(); }
+      if (sessionKey() !== prev) { selected = null; items = []; counts = null; loaded = false; load(); }
     },
     dispose() { disposed = true; clearInterval(timer); window.removeEventListener("openclaw-handoffs:changed", onChange); container.replaceChildren(); },
   };
@@ -332,10 +419,10 @@ function mountChip(container, ctx) {
   const render = () => {
     btn.hidden = !keyOf() || !loaded; // no flash of "0" before the first reading
     const t = chipText(rows);
-    btn.title = t ? chipTitle(rows) : "No hand-offs waiting";
+    btn.title = t ? chipTitle(rows) : NONE_WAITING;
     btn.setAttribute("aria-label", chipLabel(rows));
     // Nothing pending: a calm zero chip, so the header layout stays put (same as the other chips).
-    btn.replaceChildren(chipIcon(), h("span", { class: "v", style: t ? "--c:var(--warn,#d29922)" : null }, t || "0 hand-offs"));
+    btn.replaceChildren(chipIcon(), h("span", { class: "v", style: t ? "--c:var(--oho-warn)" : null }, t || "0 hand-offs"));
   };
   const fetch = async () => {
     if (busy || !keyOf() || document.hidden) return;

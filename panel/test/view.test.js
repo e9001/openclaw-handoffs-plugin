@@ -1,5 +1,24 @@
 import { test, expect } from "bun:test";
-import { commandsOf, captionOf, stepBlocks, inlineParts } from "../src/view.js";
+import { commandsOf, captionOf, stepBlocks, inlineParts, headOf, wakeError, chipLabel, NONE_WAITING } from "../src/view.js";
+
+test("headOf: short lists whole, long lists cut with a count", () => {
+  const n = (k) => Array.from({ length: k }, (_, i) => i);
+  expect(headOf(n(10))).toEqual({ shown: n(10), more: 0 });
+  expect(headOf(n(14))).toEqual({ shown: n(8), more: 6 });
+});
+
+test("wakeError: only for a pending hand-off with an asking session", () => {
+  const base = { state: "pending", sessionKey: "agent:a:main", deliveryError: "no route" };
+  expect(wakeError(base)).toBe("no route");
+  expect(wakeError({ ...base, deliveryError: null })).toBe("");
+  expect(wakeError({ ...base, sessionKey: "" })).toBe("");
+  expect(wakeError({ ...base, state: "done" })).toBe("");
+});
+
+test("chipLabel uses the same wording as the panel", () => {
+  expect(chipLabel([])).toBe(`${NONE_WAITING}. Open Hand-offs.`);
+  expect(chipLabel([{ id: "H-1" }])).toBe("H-1 is waiting on you. Open Hand-offs.");
+});
 
 test("commandsOf: list, legacy single command, none", () => {
   expect(commandsOf({ commands: ["a", "b", "c"], command: "a\nb\nc" })).toEqual(["a", "b", "c"]);
