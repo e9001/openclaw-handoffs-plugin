@@ -7,6 +7,10 @@ export const SEND_BACK_PRESETS = [
   "Not needed; find another way.",
 ];
 
+// Button and box names, the same everywhere in the panel and page.
+export const ACTION = { done: "Mark done", sendBack: "Send back", reassess: "Reassess", comment: "Comment", withdraw: "Withdraw" };
+export const NONE_WAITING = "No hand-offs waiting on you";
+
 export const STATE_LABEL = { pending: "waiting on you", done: "done", sent_back: "sent back", withdrawn: "withdrawn" };
 
 export const ago = (iso, now = Date.now()) => {
@@ -30,10 +34,10 @@ export const chipTitle = (rows, max = 6) => {
   if ((rows || []).length > max) lines.push(`+${rows.length - max} more`);
   return lines.join("\n");
 };
-export const chipLabel = (rows) => (!rows?.length ? "No hand-offs waiting. Open Hand-offs." : rows.length === 1 ? `${rows[0].id} is waiting for you. Open Hand-offs.` : `${rows.length} hand-offs are waiting for you. Open Hand-offs.`);
+export const chipLabel = (rows) => (!rows?.length ? `${NONE_WAITING}. Open Hand-offs.` : rows.length === 1 ? `${rows[0].id} is waiting on you. Open Hand-offs.` : `${rows.length} hand-offs are waiting on you. Open Hand-offs.`);
 
 // Chain entry label: "Created", "Comment", "Done", "Sent back", "Withdrawn", "Priority".
-export const ENTRY_LABEL = { created: "Created", comment: "Comment", priority: "Priority", reassess: "Reassess asked", update: "Updated", confirm: "Confirmed", timeout: "No response", done: "Done", sent_back: "Sent back", withdrawn: "Withdrawn" };
+export const ENTRY_LABEL = { created: "Created", comment: "Comment", priority: "Priority", reassess: "Reassess requested", update: "Updated", confirm: "Confirmed", timeout: "No response", done: "Done", sent_back: "Sent back", withdrawn: "Withdrawn" };
 // Oldest first, as stored. Items without a chain (rows from an older server) get one built from the single response.
 export function chainFor(x) {
   if (Array.isArray(x?.chain) && x.chain.length) return x.chain;
@@ -44,6 +48,12 @@ export function chainFor(x) {
 
 // Marker for a pending item: "reassessing" while the session re-checks, "updated" after an in-place rewrite.
 export const markerOf = (h) => (h?.state !== "pending" ? "" : h.reassessing ? "reassessing" : h.updated ? "updated" : "");
+
+// Why the last wake for a still-pending item failed, or "".
+export const wakeError = (h) => (h?.state === "pending" && h.sessionKey && h.deliveryError ? String(h.deliveryError) : "");
+
+// Long lists: over `max` entries, show the first `keep` and count the rest.
+export const headOf = (list, max = 10, keep = 8) => (list.length > max ? { shown: list.slice(0, keep), more: list.length - keep } : { shown: list, more: 0 });
 
 // Delivery line for an answered item.
 export function deliveryText(h) {
