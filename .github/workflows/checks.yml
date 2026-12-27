@@ -39,11 +39,9 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: panel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,12 +49,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Install
-        run: npm ci
-      - name: Stamp build info
-        run: node stamp.mjs
-      - name: Bundle the Control UI entry
-        run: npx esbuild src/control-ui.js --bundle --format=esm --outfile=dist/control-ui/index.js
+      - name: Install dependencies
+        run: |
+          npm ci --prefix plugin --no-audit --no-fund
+          npm ci --prefix panel --no-audit --no-fund
+      - name: Build and pack plugin/ and panel/
+        run: bash scripts/pack.sh "$RUNNER_TEMP/dist"
+      - name: Install the packages in an empty OpenClaw
+        run: bash scripts/install-test.sh "$RUNNER_TEMP/dist"
 
   leak-gate:
     runs-on: ubuntu-latest

@@ -24,15 +24,17 @@ then how many asks the same session has open, then age.
 
 ## Install
 
-Requires OpenClaw 2026.5.17 or newer. Install both folders as local plugins, for example:
+Requires OpenClaw 2026.5.17 or newer. Download both `.tgz` files from the
+[latest release](https://github.com/e9001/openclaw-handoffs-plugin/releases/latest), then install them from the folder
+they are in (replace `<version>`):
 
 ```
-openclaw plugins install ./plugin
-openclaw plugins install ./panel
+openclaw plugins install npm-pack:./openclaw-handoffs-<version>.tgz
+openclaw plugins install npm-pack:./openclaw-handoffs-panel-<version>.tgz
 ```
 
-Then restart the gateway. Check the exact install and build commands for your OpenClaw version with
-`openclaw plugins --help`. Storage is SQLite at `~/.openclaw/handoffs/handoffs.db` (override with `HANDOFFS_DB`);
+Then restart the gateway. The `plugin/` and `panel/` source folders can't be installed directly; to build the packages
+yourself, see [Develop](#develop). Storage is SQLite at `~/.openclaw/handoffs/handoffs.db` (override with `HANDOFFS_DB`);
 both plugins share the file.
 
 ## Configuration
@@ -59,7 +61,8 @@ cd plugin && npm ci && npm test
 cd panel && npm ci && npm test
 ```
 
-Tests run with Bun. `scripts/leak-gate.sh` blocks denied terms in files and commit metadata; the deny list is kept
+Tests run with Bun. After `npm ci`, `scripts/pack.sh dist` builds both packages and `scripts/install-test.sh dist` checks
+that they install and load in an empty OpenClaw home. `scripts/leak-gate.sh` blocks denied terms in files and commit metadata; the deny list is kept
 outside the repository (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## License
@@ -68,4 +71,4 @@ MIT, see [LICENSE](LICENSE). Report security issues as described in [SECURITY.md
 
 ## How this was built
 
-This plugin was written with AI coding agents (Claude), and every change was reviewed by the maintainer.
+Written with AI coding agents (Claude). The maintainer decides what gets merged and released.
