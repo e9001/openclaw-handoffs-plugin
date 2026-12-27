@@ -48,6 +48,31 @@ test("Done, Send back and comments name the log; a missing log doesn't stop them
   m.done({ id: c.id }, OPERATOR); expect(await next(4)).not.toContain("the output is in");
 }));
 
+test("the log is fetched before the reply, because device calls are refused after it", () => withDir(async (dir) => {
+  const s = openStore(":memory:"), sent = [], gw = join(dir, "gw"), base = nodesFor(dir);
+  let replied = false;
+  const slow = (fn) => async (p) => { await new Promise((r) => setTimeout(r, 5)); if (replied) throw new Error("Gateway request ended."); return fn(p); };
+  const m = methods({ db: () => s, wake: async (_k, msg) => { sent.push(msg); return { ok: true }; }, nodes: () => ({ list: slow(base.list), invoke: slow(base.invoke) }), logDir: gw });
+  for (const [method, extra] of [["comment", { text: "look" }], ["sendBack", { comment: "no" }], ["done", {}]]) {
+    const h = s.create({ title: "Item " + method, command: "echo hi", device: "Laptop", sessionKey: "s1" });
+    writeFileSync(join(dir, h.id + ".log"), "hi\n");
+    replied = false;
+    expect((await m[method]({ id: h.id, ...extra }, OPERATOR)).ok).toBe(true);
+    replied = true;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(sent.at(-1)).toContain(join(gw, h.id + ".log"));
+  }
+}));
+
+test("a device that never answers doesn't hold up Done", () => withDir(async (dir) => {
+  const s = openStore(":memory:"), sent = [];
+  const m = methods({ db: () => s, wake: async (_k, msg) => { sent.push(msg); return { ok: true }; }, nodes: () => ({ ...nodesFor(dir), invoke: () => new Promise(() => {}) }), logDir: join(dir, "gw"), logWaitMs: 20 });
+  const h = s.create({ title: "One", command: "echo hi", device: "Laptop", sessionKey: "s1" });
+  expect((await m.done({ id: h.id }, OPERATOR)).handoff.state).toBe("done");
+  await new Promise((r) => setTimeout(r, 10));
+  expect(sent).toHaveLength(1);
+}));
+
 test("script records the session, with the path quoted", () => {
   expect(scriptFor("/t", "/x/tmux", "H-1", "/l/H-1.log")).toContain("new-session -A -s H-1 \\; pipe-pane 'exec cat >> ");
 });
