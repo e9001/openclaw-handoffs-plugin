@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { openStore } from "../../plugin/src/store.js";
 import { methods } from "../src/methods.js";
-import { pendingFor, chipText, chipTitle, chipLabel, deliveryText, linkTarget, nextPending, sessionHref, issueUrl, ago } from "../src/view.js";
+import { pendingFor, chipText, chipTitle, chipLabel, deliveryText, linkTarget, nextPending, sessionHref, issueUrl, ago, chainFor } from "../src/view.js";
 
 const SAM = { client: { authenticatedUserProfile: { profileId: "11111111-2222-4333-8444-555555555555" } } };
 const STRANGER = { client: { authenticatedUserProfile: { profileId: "nope" } } };
@@ -115,4 +115,31 @@ test("view helpers", () => {
   expect(issueUrl("42", "http://issues.example.com/{id}")).toBeNull();
   expect(issueUrl("https://example.com/i/1")).toBe("https://example.com/i/1");
   expect(ago(new Date(Date.now() - 5 * 60000).toISOString())).toBe("5 min ago");
+});
+
+test("operator comment keeps it pending and wakes the session as a comment, not an answer; the agent's reply joins the chain", async () => {
+  const { s, m, woken } = setup();
+  const h = s.create({ title: "Enable timer", command: "ls", sessionKey: "agent:main:dashboard:abc" });
+  const r = m.comment({ id: h.id, text: "Which account?" }, SAM);
+  expect(r.ok).toBe(true);
+  expect(r.handoff.state).toBe("pending");
+  await tick();
+  expect(woken.length).toBe(1);
+  expect(woken[0].msg).toMatch(/comment, not an answer/);
+  expect(woken[0].msg).toMatch(/Which account\?/);
+  expect(woken[0].msg).toMatch(/handoff_comment/);
+  s.comment(h.id, "The staging one", "session agent:main:dashboard:abc");
+  const g = m.get({ id: h.id }).handoff;
+  expect(g.chain.map((e) => e.kind)).toEqual(["created", "comment", "comment"]);
+  expect(m.comment({ id: h.id, text: "x" }, STRANGER).httpStatus).toBe(403);
+  expect(m.comment({ id: h.id, text: "" }, SAM).ok).toBe(false);
+  m.done({ id: h.id, note: "ok" }, SAM);
+  expect(m.comment({ id: h.id, text: "late" }, SAM).httpStatus).toBe(409);
+  expect(m.get({ id: h.id }).handoff.chain.at(-1).kind).toBe("done");
+});
+
+test("chainFor builds one entry from an old row's single response", () => {
+  const c = chainFor({ state: "sent_back", response: "go", respondedBy: "Sam", respondedAt: "t", createdAt: "c", sessionKey: "" });
+  expect(c.map((e) => e.kind)).toEqual(["created", "sent_back"]);
+  expect(chainFor({ chain: [{ kind: "created" }, { kind: "comment" }] }).length).toBe(2);
 });

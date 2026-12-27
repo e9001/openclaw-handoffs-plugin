@@ -3,7 +3,7 @@
 // yourself."). Either wakes the asking session. The list lives outside any session, so a snoozed or archived session's
 // hand-off still shows here and in the session-header chip.
 import BUILD from "./build-info.js";
-import { SEND_BACK_PRESETS, STATE_LABEL, ago, pendingFor, chipText, chipTitle, chipLabel, deliveryText, linkTarget, nextPending, sessionHref, commandsOf, captionOf, stepBlocks, inlineParts } from "./view.js";
+import { SEND_BACK_PRESETS, STATE_LABEL, ago, pendingFor, chipText, chipTitle, chipLabel, deliveryText, linkTarget, nextPending, sessionHref, commandsOf, captionOf, stepBlocks, inlineParts, chainFor, ENTRY_LABEL } from "./view.js";
 
 const PLUGIN_ID = "openclaw-handoffs-panel";
 const M = (n) => `${PLUGIN_ID}.${n}`;
@@ -108,7 +108,7 @@ function mountPanel(container, ctx) {
   const scoped = () => !ctx.page && !!sessionKey();
   let scope = "pending"; // pending | closed
   let items = [], counts = null, error = null, selected = deep, busy = false, flash = null, disposed = false, seq = 0;
-  let note = "", comment = "";
+  let note = "", comment = "", talk = "";
   const labels = new Map();
 
   const body = h("div", { class: "oho-body" });
@@ -161,7 +161,7 @@ function mountPanel(container, ctx) {
       if (r?.ok === false) throw new Error(r.message || "refused");
       const id = params.id;
       flash = { ok: true, text: okText(r) };
-      note = ""; comment = "";
+      note = ""; comment = ""; talk = "";
       changed();
       await load();
       const next = nextPending(items, id);
@@ -238,7 +238,16 @@ function mountPanel(container, ctx) {
       ` · ${ago(x.createdAt)}`, iu ? [" · ", h("a", { href: iu, target: "_blank", rel: "noopener noreferrer" }, x.issue.startsWith("http") ? "issue" : `#${String(x.issue).replace("#", "")}`)] : null));
     for (const l of x.links || []) out.push(h("div", { class: "oho-meta" }, linkify(l)));
 
+    // Activity chain, oldest first.
+    const chain = chainFor(x);
+    out.push(h("div", { class: "oho-sec" }, `Activity (${chain.length})`));
+    for (const e of chain) out.push(h("div", { class: "oho-entry" },
+      h("div", { class: "oho-meta" }, h("b", null, ENTRY_LABEL[e.kind] || e.kind), ` · ${e.by || "?"} · ${ago(e.at)}`),
+      e.text ? h("div", { class: "oho-txt" }, e.text) : null));
     if (x.state === "pending") {
+      const talkBox = h("textarea", { placeholder: "Comment (the hand-off stays pending)", value: talk, oninput: (e) => { talk = e.target.value; talkBtn.disabled = busy || !talk.trim(); } });
+      const talkBtn = h("button", { class: "b", type: "button", disabled: busy || !talk.trim(), onclick: () => act("comment", { id: x.id, text: talk.trim() }, (r) => `Comment added to ${x.id}.${r?.delivering ? " Waking the session." : ""}`) }, "Comment");
+      out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Comment")), talkBox, h("div", { class: "oho-btns" }, talkBtn)));
       const noteBox = h("textarea", { placeholder: "Note or output (optional)", value: note, oninput: (e) => { note = e.target.value; } });
       const commentBox = h("textarea", { placeholder: "Comment for the agent (required), e.g. Try it yourself.", value: comment, oninput: (e) => { comment = e.target.value; sendBtn.disabled = busy || !comment.trim(); } });
       const sendBtn = h("button", { class: "b", type: "button", disabled: busy || !comment.trim(), onclick: () => act("sendBack", { id: x.id, comment: comment.trim() }, (r) => `${x.id} sent back.${r?.delivering ? " Waking the session." : ""}`) }, "Send back");
@@ -250,9 +259,7 @@ function mountPanel(container, ctx) {
           commentBox, h("div", { class: "oho-btns" }, sendBtn,
             h("button", { class: "b small", type: "button", disabled: busy, title: "Close without waking the session", onclick: () => act("withdraw", { id: x.id, reason: comment.trim() || "withdrawn in the panel" }, () => `${x.id} withdrawn.`) }, "Withdraw"))));
     } else {
-      out.push(h("div", { class: "oho-sec" }, STATE_LABEL[x.state] || x.state),
-        h("div", { class: "oho-txt" }, x.response ? `"${x.response}"` : "(no comment)"),
-        h("div", { class: "oho-meta" }, `by ${x.respondedBy || "?"} · ${ago(x.respondedAt)}${deliveryText(x) ? ` · ${deliveryText(x)}` : ""}`));
+      out.push(h("div", { class: "oho-meta" }, `by ${x.respondedBy || "?"} · ${ago(x.respondedAt)}${deliveryText(x) ? ` · ${deliveryText(x)}` : ""}`));
     }
     if (flash) out.push(h("div", { class: `oho-msg ${flash.ok ? "oho-ok" : "oho-bad"}` }, flash.text));
     return out;

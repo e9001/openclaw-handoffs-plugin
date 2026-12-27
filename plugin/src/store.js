@@ -47,9 +47,19 @@ export const commandList = (p) => {
 const parseList = (s) => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
 const httpsOnly = (links) => (Array.isArray(links) ? links : []).map((l) => String(l).trim()).filter((l) => /^https:\/\/\S+$/.test(l)).slice(0, 10);
 
-function row(r) {
+// Activity chain, oldest first: created, comments / priority changes (stored events), then the final answer.
+// Rows from before comments existed have no events: their single response is the only entry after "created".
+export const chainOf = (r, events = []) => {
+  const chain = [{ kind: "created", by: r.session_key ? `session ${r.session_key}` : "script", at: r.created_at, text: "" }];
+  for (const e of events) chain.push({ kind: e.kind, by: e.author, at: e.at, text: e.body });
+  if (r.status !== "pending") chain.push({ kind: r.status, by: r.responded_by || "unknown", at: r.responded_at || r.updated_at, text: r.response || "" });
+  return chain;
+};
+
+function row(r, events = []) {
   if (!r) return null;
   return {
+    chain: chainOf(r, events),
     id: `H-${r.id}`, kind: r.kind, title: r.title, command: r.command,
     // Rows from older databases have no list: split their command text the same way create() does.
     commands: parseList(r.commands).length ? parseList(r.commands) : splitCommands(r.command), steps: r.steps, why: r.why, location: r.location,
@@ -60,7 +70,7 @@ function row(r) {
 }
 // Rows for list views: no steps body (can be long).
 // Lists carry full command/steps: the panel detail view renders from list rows, so clipping here cut steps to 160 chars.
-const summary = (r) => row(r);
+const summary = (r, events) => row(r, events);
 
 export function openStore(file) {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -78,9 +88,17 @@ export function openStore(file) {
   if (!cols.includes("priority")) db.exec("ALTER TABLE handoffs ADD COLUMN priority TEXT NOT NULL DEFAULT ''");
   // One entry per command (JSON list), shown as separate copy boxes.
   if (!cols.includes("commands")) db.exec("ALTER TABLE handoffs ADD COLUMN commands TEXT NOT NULL DEFAULT '[]'");
+  // Comments and priority changes; the original response stays on the handoffs row. Added in place, nothing to migrate.
+  db.exec(`CREATE TABLE IF NOT EXISTS handoff_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, handoff_id INTEGER NOT NULL, kind TEXT NOT NULL, author TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '', at TEXT NOT NULL)`);
+  db.exec("CREATE INDEX IF NOT EXISTS handoff_events_h ON handoff_events(handoff_id, id)");
   db.exec("CREATE INDEX IF NOT EXISTS handoffs_status ON handoffs(status, id)");
   db.exec("CREATE INDEX IF NOT EXISTS handoffs_session ON handoffs(session_key, id)");
   const get1 = db.prepare("SELECT * FROM handoffs WHERE id = ?");
+  const eventsOf = db.prepare("SELECT * FROM handoff_events WHERE handoff_id = ? ORDER BY id ASC");
+  const full = (r) => (r ? row(r, eventsOf.all(r.id)) : null);
+  const addEvent = (hid, kind, author, body) => db.prepare("INSERT INTO handoff_events (handoff_id, kind, author, body, at) VALUES (?, ?, ?, ?, ?)").run(hid, kind, clip(author, 120) || "unknown", clip(body, 4000), now());
   const must = (id) => {
     const n = parseId(id);
     const r = n ? get1.get(n) : null;
@@ -93,14 +111,14 @@ export function openStore(file) {
     const r = must(id);
     const response = clip(text, 4000);
     if (r.status !== "pending") {
-      if (r.status === state && (r.response || "") === response) return { ...row(r), repeat: true };
+      if (r.status === state && (r.response || "") === response) return { ...full(r), repeat: true };
       throw new Error(`${`H-${r.id}`} is already ${r.status.replace("_", " ")}${r.responded_by ? ` (by ${r.responded_by})` : ""}.`);
     }
     if (state === "sent_back" && !response) throw new Error("Sending back needs a comment.");
     const t = now();
     db.prepare("UPDATE handoffs SET status = ?, response = ?, responded_by = ?, responded_at = ?, updated_at = ? WHERE id = ?")
       .run(state, response, clip(by, 120) || "unknown", t, t, r.id);
-    return row(get1.get(r.id));
+    return full(get1.get(r.id));
   }
 
   return {
@@ -115,15 +133,15 @@ export function openStore(file) {
       const sessionKey = clip(p.sessionKey, 300);
       // Same session asking the same thing again while it is pending: reuse it.
       const dup = db.prepare("SELECT * FROM handoffs WHERE status = 'pending' AND session_key = ? AND title = ? AND command = ? ORDER BY id DESC LIMIT 1").get(sessionKey, title, command);
-      if (dup) return { ...row(dup), duplicate: true };
+      if (dup) return { ...full(dup), duplicate: true };
       const t = now();
       const r = db.prepare(`INSERT INTO handoffs (kind, title, command, commands, steps, why, location, blocking, issue, priority, links, session_key, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         kindOf(p.kind, command), title, command, JSON.stringify(commands), steps, clip(p.why, 1000), clip(p.location, 300),
         p.blocking === false ? 0 : 1, clip(p.issue, 200), normPriority(p.priority), JSON.stringify(httpsOnly(p.links)), sessionKey, t, t);
-      return row(get1.get(Number(r.lastInsertRowid)));
+      return full(get1.get(Number(r.lastInsertRowid)));
     },
-    get: (id) => { const n = parseId(id); return n ? row(get1.get(n)) : null; },
+    get: (id) => { const n = parseId(id); return n ? full(get1.get(n)) : null; },
     list({ state = "pending", sessionKey = "", limit = 100 } = {}) {
       const lim = Math.min(Math.max(Number(limit) || 100, 1), 500);
       const where = [], args = [];
@@ -133,13 +151,24 @@ export function openStore(file) {
       }
       if (sessionKey) { where.push("session_key = ?"); args.push(sessionKey); }
       const order = state === "pending" ? "blocking DESC, id ASC" : "COALESCE(responded_at, updated_at) DESC, id DESC";
-      return db.prepare(`SELECT * FROM handoffs ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ${lim}`).all(...args).map(summary);
+      return db.prepare(`SELECT * FROM handoffs ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ${lim}`).all(...args).map((r) => summary(r, eventsOf.all(r.id)));
     },
     // Set or clear the issue priority of a pending or closed item (backfill, or the issue's priority changed).
     setPriority(id, priority) {
       const r = must(id);
-      db.prepare("UPDATE handoffs SET priority = ?, updated_at = updated_at WHERE id = ?").run(normPriority(priority), r.id);
-      return row(get1.get(r.id));
+      const p = normPriority(priority);
+      db.prepare("UPDATE handoffs SET priority = ?, updated_at = updated_at WHERE id = ?").run(p, r.id);
+      if (p !== (r.priority || "")) addEvent(r.id, "priority", "system", p ? `Priority set to ${p}` : "Priority cleared");
+      return full(get1.get(r.id));
+    },
+    // A note on a pending hand-off; it stays pending. `by` is the operator or the asking session.
+    comment(id, text, by) {
+      const r = must(id);
+      const body = clip(text, 4000);
+      if (!body) throw new Error("A comment needs text.");
+      if (r.status !== "pending") throw new Error(`${`H-${r.id}`} is already ${r.status.replace("_", " ")}; comments are for pending hand-offs.`);
+      addEvent(r.id, "comment", by, body);
+      return full(get1.get(r.id));
     },
     counts() {
       const c = { pending: 0, done: 0, sent_back: 0, withdrawn: 0 };

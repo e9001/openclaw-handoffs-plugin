@@ -19,6 +19,12 @@ export const sendBackMessage = (h, by) =>
   `If it truly can't be done from here (a login, permission, device or UI only a human has), say exactly why in one or two lines, and ` +
   `create a new hand-off only if you can make it smaller or clearer. Start your reply with "${h.id} sent back:" and what you did.`;
 
+// A comment on a pending hand-off: a note, not an answer. The hand-off stays pending.
+export const commentMessage = (h, by, text) =>
+  `Comment on hand-off ${h.id} from ${by}: "${text}". This is a comment, not an answer: ${h.id} is still pending and nothing is done or sent back. ` +
+  `It is: ${what(h)} Read the comment; if it asks something, reply with handoff_comment on ${h.id} (it stays in the same chain). ` +
+  `Do not treat ${h.id} as finished.`;
+
 export const createDescription = (who = DEFAULT_HUMAN) =>
   `Hand ${who} something only a human can do, and get its ID (H-<n>): a command to run (exec denied or needs their machine/rights), ` +
   "an admin step (repo settings, secrets, org access), a sign-in, a UI action, a purchase. " +
@@ -36,9 +42,13 @@ export const withdrawDescription = (who = DEFAULT_HUMAN) =>
   "or it was overtaken. Withdraw stale ones instead of leaving them in the panel. Only pending hand-offs can be withdrawn; " +
   "one already marked done or sent back fails with its current state.";
 
+export const commentDescription = (who = DEFAULT_HUMAN) =>
+  `Add a comment to a hand-off you created and that is still pending, e.g. an answer to ${who}'s question or a progress note. It does not close it. ` +
+  "The comment shows in the hand-off's activity chain (oldest first, with author and time). Closed hand-offs refuse comments.";
+
 export const listDescription = () => "List hand-offs, pending by default (blocking first, then oldest). One line each: " +
   "\"H-<n> [state] title\" with the command and the answer's note or comment. Use it to avoid creating a duplicate, to find this session's stale " +
-  "hand-offs to withdraw, or to read the comment on one that was sent back.";
+  "hand-offs to withdraw, or to read the comment on one that was sent back. Each shows its activity chain (comments in order).";
 
 export const CREATE_DESCRIPTION = createDescription();
 export const WITHDRAW_DESCRIPTION = withdrawDescription();

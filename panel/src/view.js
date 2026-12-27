@@ -32,6 +32,16 @@ export const chipTitle = (rows, max = 6) => {
 };
 export const chipLabel = (rows) => (!rows?.length ? "No hand-offs waiting. Open Hand-offs." : rows.length === 1 ? `${rows[0].id} is waiting for you. Open Hand-offs.` : `${rows.length} hand-offs are waiting for you. Open Hand-offs.`);
 
+// Chain entry label: "Created", "Comment", "Done", "Sent back", "Withdrawn", "Priority".
+export const ENTRY_LABEL = { created: "Created", comment: "Comment", priority: "Priority", done: "Done", sent_back: "Sent back", withdrawn: "Withdrawn" };
+// Oldest first, as stored. Items without a chain (rows from an older server) get one built from the single response.
+export function chainFor(x) {
+  if (Array.isArray(x?.chain) && x.chain.length) return x.chain;
+  const out = [{ kind: "created", by: x?.sessionKey ? `session ${x.sessionKey}` : "script", at: x?.createdAt, text: "" }];
+  if (x && x.state && x.state !== "pending") out.push({ kind: x.state, by: x.respondedBy || "unknown", at: x.respondedAt || x.updatedAt, text: x.response || "" });
+  return out;
+}
+
 // Delivery line for an answered item.
 export function deliveryText(h) {
   if (!h || h.state === "pending" || h.state === "withdrawn") return "";
