@@ -8,7 +8,7 @@
 //   sendBack {id, comment}  back to the agent   -> asking session is woken to follow the comment ("try it yourself")
 //   withdraw {id, reason?}  no longer needed (no wake)
 //   create {...}            for scripts and services that hit a step only a human can do (scripts/handoff.mjs)
-// Config: approvers {profileId: name} (empty = any authenticated operator), humanName, issueUrlTemplate.
+// Config: approvers {profileId: name} (empty = any authenticated operator), humanName, issueUrlTemplate, terminal {session, command, remote, log}.
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { defineToolPlugin } from "openclaw/plugin-sdk/tool-plugin";
@@ -33,6 +33,12 @@ const entry = defineToolPlugin({
       description: "Display name for the person who answers, used in messages to the asking session (default \"the operator\")." },
     issueUrlTemplate: { type: "string",
       description: "Optional https URL template with {id} (e.g. https://github.com/OWNER/REPO/issues/{id}); turns a hand-off's issue number into a link. Default: off." },
+    terminal: { type: "object", additionalProperties: false, description: "The terminal command offered on command hand-offs.", properties: {
+      session: { type: "string", description: "Name of the terminal session for a command hand-off; {id} is the hand-off's ID (default \"{id}\", e.g. H-12)." },
+      command: { type: "string", description: "Command behind Copy terminal command; {session} and {id} are filled in (default \"tmux new -A -s {session}\"). Empty hides the button." },
+      remote: { type: "string", description: "Same, when the hand-off names a machine; {machine} and {command} are filled in (default \"ssh -t {machine} {command}\")." },
+      log: { type: "string", description: "Where that session's output is logged, e.g. \"~/.tmux-logs/{session}.*.log\". Shown on the hand-off and given to the asking session on Done. Default: off." },
+    } },
   } },
   tools: () => [],
 });
@@ -42,7 +48,7 @@ entry.register = function register(api) {
   try { baseRegister?.call(this, api); } catch (e) { api.logger?.warn?.(`[${PLUGIN_ID}] base register: ${e?.message}`); }
   const cfg = api.pluginConfig || {};
   const m = methods({
-    db, wake, approvers: cfg.approvers, humanName: humanName(cfg.humanName), issueUrlTemplate: cfg.issueUrlTemplate, system: api.runtime?.system || null,
+    db, wake, approvers: cfg.approvers, humanName: humanName(cfg.humanName), issueUrlTemplate: cfg.issueUrlTemplate, terminal: cfg.terminal, system: api.runtime?.system || null,
     log: (s) => api.logger?.warn?.(`[${PLUGIN_ID}] ${s}`), info: (s) => api.logger?.info?.(`[${PLUGIN_ID}] ${s}`),
   });
   for (const [name, fn] of Object.entries(m)) api.registerGatewayMethod?.(`${PLUGIN_ID}.${name}`, async (o) => fn(paramsOf(o), o), { scope: SCOPE });

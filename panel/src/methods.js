@@ -2,12 +2,13 @@
 import { doneMessage, sendBackMessage, commentMessage, reassessMessage } from "../../plugin/src/messages.js";
 import { rankPending } from "../../plugin/src/rank.js";
 import { approverOf } from "../../plugin/src/approvers.js";
+import { terminalOf } from "../../plugin/src/terminal.js";
 import { issueUrl } from "./view.js";
 
-export function methods({ db, wake, system = null, log = () => {}, info = () => {}, approvers = {}, humanName = "the operator", issueUrlTemplate = "" }) {
+export function methods({ db, wake, system = null, log = () => {}, info = () => {}, approvers = {}, humanName = "the operator", issueUrlTemplate = "", terminal = {} }) {
   // Who is answering: a configured approver profile, or any authenticated operator when none are configured.
   const whoOf = (_p, o) => approverOf(o, approvers, humanName);
-  const withLink = (h) => (h && h.issue ? { ...h, issueLink: issueUrl(h.issue, issueUrlTemplate) } : h);
+  const withLink = (h) => (h ? { ...h, ...(h.issue ? { issueLink: issueUrl(h.issue, issueUrlTemplate) } : {}), terminal: terminalOf(h, terminal) } : h);
   const deliver = (h, message, key) => {
     const t0 = Date.now();
     return Promise.resolve()
@@ -23,7 +24,7 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       if (h.repeat) return { ok: true, handoff: h, repeat: true };
       if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
       // Reply at once; wake in the background (the panel re-reads delivery on its next refresh).
-      deliver(h, kind === "done" ? doneMessage(h, by) : sendBackMessage(h, by), `${h.id} ${kind}`);
+      deliver(h, kind === "done" ? doneMessage(h, by, terminalOf(h, terminal)) : sendBackMessage(h, by), `${h.id} ${kind}`);
       return { ok: true, handoff: h, delivering: true };
     } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }
   };

@@ -53,6 +53,13 @@ Set under `plugins.entries.<id>.config` in your OpenClaw config.
 - `humanName` (string, default `"the operator"`): name recorded when `approvers` is empty.
 - `issueUrlTemplate` (string, default off): an https URL with `{id}`, e.g. `https://example.com/issues/{id}`.
   A hand-off's `issue` number becomes a link. Full https URLs in `issue` are always linked.
+- `terminal` (object): the **Copy terminal command** button on command hand-offs. It only copies; nothing is run.
+  - `session` (default `"{id}"`): session name, e.g. `H-12`.
+  - `command` (default `"tmux new -A -s {session}"`): the copied command. Empty hides the button.
+  - `remote` (default `"ssh -t {machine} {command}"`): used when the hand-off names a `machine`.
+  - `log` (default off): where the session's output is logged, e.g. `"~/.tmux-logs/{session}.*.log"`. Shown on the
+    hand-off, and given to the asking session when you press Done. Set it only if your terminal writes such a log.
+    Logs hold everything shown on screen, including secrets, so keep the folder private.
 
 ## Develop
 

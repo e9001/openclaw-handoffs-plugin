@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Hand the operator a step from a script or service (no agent session), e.g. a timer that needs enabling.
-//   bun scripts/handoff.mjs create --title "…" [--command "…"] [--steps "…"] [--location "…"] [--why "…"] [--issue 42] [--session <key>]
+//   bun scripts/handoff.mjs create --title "…" [--command "…"] [--steps "…"] [--location "…"] [--machine <host>] [--why "…"] [--issue 42] [--session <key>]
 //   bun scripts/handoff.mjs list [--state pending|closed|all]
 // Calls the Gateway method openclaw-handoffs-panel.<create|list> through the OpenClaw CLI (set OPENCLAW_BIN if `openclaw` is not on PATH).
 import { execFileSync } from "node:child_process";
@@ -17,7 +17,7 @@ const call = (method, params) => {
 
 if (cmd === "create") {
   if (!opt.title) { console.error("--title is required"); process.exit(2); }
-  const r = call("create", { title: opt.title, command: opt.command, steps: opt.steps, location: opt.location, why: opt.why, issue: opt.issue, sessionKey: opt.session, blocking: opt["not-blocking"] ? false : undefined });
+  const r = call("create", { title: opt.title, command: opt.command, steps: opt.steps, location: opt.location, machine: opt.machine, why: opt.why, issue: opt.issue, sessionKey: opt.session, blocking: opt["not-blocking"] ? false : undefined });
   if (r.ok === false) { console.error(r.message); process.exit(1); }
   console.log(`${r.handoff.id}${r.handoff.duplicate ? " (already pending)" : ""}: ${r.handoff.title}`);
 } else if (cmd === "list") {
