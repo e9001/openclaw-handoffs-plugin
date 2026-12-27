@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+
+### Features
+
+* reassess a pending hand-off ([#28](https://github.com/e9001/openclaw-handoffs-plugin/issues/28)) ([77a2209](https://github.com/e9001/openclaw-handoffs-plugin/commit/77a220906c5b091e314032dfb945321c5176eb35))
+
 ## [0.2.0](https://github.com/e9001/openclaw-handoffs-plugin/compare/v0.1.2...v0.2.0) (2026-12-27)
 
 
