@@ -62,7 +62,6 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       if (!by) return { ok: false, httpStatus: 403, message: "Your account can't reassess hand-offs." };
       try {
         const h = db().reassess(p.id, p.comment || "", by);
-        if (!h.sessionKey) return { ok: true, handoff: h, delivering: false };
         deliver(h, reassessMessage(h, by, String(p.comment || "").trim().slice(0, 4000)), `${h.id} reassess ${h.chain.length}`);
         return { ok: true, handoff: h, delivering: true };
       } catch (e) { return { ok: false, httpStatus: 409, message: e.message }; }

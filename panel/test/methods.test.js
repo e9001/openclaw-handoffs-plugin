@@ -159,6 +159,17 @@ test("reassess wakes the session, marks it reassessing, outcome joins the chain"
   expect(ENTRY_LABEL.update).toBe("Updated");
 });
 
+test("reassess without an asking session is refused and wakes nobody", async () => {
+  const { s, m, woken } = setup();
+  const h = s.create({ title: "From a script", command: "ls" });
+  const r = m.reassess({ id: h.id }, SAM);
+  expect(r.httpStatus).toBe(409);
+  expect(r.message).toMatch(/no asking session/);
+  await tick();
+  expect(woken.length).toBe(0);
+  expect(m.done({ id: h.id }, SAM).ok).toBe(true);
+});
+
 test("chainFor builds one entry from an old row's single response", () => {
   const c = chainFor({ state: "sent_back", response: "go", respondedBy: "Sam", respondedAt: "t", createdAt: "c", sessionKey: "" });
   expect(c.map((e) => e.kind)).toEqual(["created", "sent_back"]);

@@ -16,6 +16,16 @@ test("reassess marks it reassessing and refuses a second answer meanwhile", () =
   expect(() => s.sendBack(h.id, "x", "Sam")).toThrow(/reassessed/);
 });
 
+test("no asking session: reassess is refused and the hand-off can still be answered", () => {
+  const s = openStore(":memory:");
+  const h = s.create({ title: "Run it", command: "ls" });
+  expect(() => s.reassess(h.id, "", "Sam")).toThrow(/no asking session/);
+  const g = s.get(h.id);
+  expect(g.reassessing).toBe(false);
+  expect(g.chain.map((e) => e.kind)).toEqual(["created"]);
+  expect(s.done(h.id, "ok", "Sam").state).toBe("done");
+});
+
 test("no longer needed: the agent withdraws, reason shown in the chain", () => {
   const { s, h } = mk();
   s.reassess(h.id, "", "Sam");

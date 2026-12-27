@@ -257,7 +257,8 @@ function mountPanel(container, ctx) {
         return out;
       }
       const reBox = h("textarea", { placeholder: "Comment for the agent (optional), e.g. Is this still needed?", value: reassessNote, oninput: (e) => { reassessNote = e.target.value; } });
-      out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Reassess")), reBox,
+      // Without an asking session there is nobody to re-check it.
+      if (x.sessionKey) out.push(h("div", { class: "oho-box" }, h("div", null, h("b", null, "Reassess")), reBox,
         h("div", { class: "oho-btns" }, h("button", { class: "b", type: "button", disabled: busy, title: "Ask the asking session to re-check this: withdraw, update or confirm", onclick: () => act("reassess", { id: x.id, comment: reassessNote.trim() }, (r) => `${x.id} is being reassessed.${r?.delivering ? " Waking the session." : ""}`) }, "Reassess"))));
       const noteBox = h("textarea", { placeholder: "Note or output (optional)", value: note, oninput: (e) => { note = e.target.value; } });
       const commentBox = h("textarea", { placeholder: "Comment for the agent (required), e.g. Try it yourself.", value: comment, oninput: (e) => { comment = e.target.value; sendBtn.disabled = busy || !comment.trim(); } });

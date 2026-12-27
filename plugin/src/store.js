@@ -163,6 +163,8 @@ export function openStore(file, { reassessTimeoutMs = REASSESS_TIMEOUT_MS } = {}
     reassess(id, comment, by) {
       const r = must(id);
       if (r.status !== "pending") throw new Error(`${`H-${r.id}`} is already ${r.status.replace("_", " ")}; only pending hand-offs can be reassessed.`);
+      // Nobody would answer: it would only block Done and Send back until the timeout.
+      if (!r.session_key) throw new Error(`${`H-${r.id}`} has no asking session, so nobody can reassess it. Use Done, Send back or Withdraw.`);
       sweep();
       if (get1.get(r.id).reassessing_at) throw new Error(`${`H-${r.id}`} is already being reassessed.`);
       db.prepare("UPDATE handoffs SET reassessing_at = ? WHERE id = ?").run(now(), r.id);
