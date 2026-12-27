@@ -90,11 +90,11 @@ export async function openOnDevice(nodes, device, session) {
   const byId = all.filter((n) => n.nodeId === device);
   const same = (n) => String(n.displayName || "").trim().toLowerCase() === device.toLowerCase();
   const found = byId.length ? byId : all.filter(same);
-  if (!found.length) throw new Error(device + " isn't connected. Wake it or start OpenClaw there, or copy the command instead.");
-  if (found.length > 1) throw new Error("More than one connected device is named " + device + ". Copy the command instead.");
+  if (!found.length) throw new Error(device + " isn't connected. Open OpenClaw there and try again.");
+  if (found.length > 1) throw new Error("Two or more connected devices are named " + device + ". Rename one.");
   const n = found[0];
   if (!(n.invocableCommands || n.commands || []).includes(OPEN_COMMAND)) {
-    throw new Error(device + " isn't set up to open terminals yet. Install this plugin there, restart its node and approve the new command. Until then, copy the command.");
+    throw new Error(device + " isn't set up. Install this plugin there, restart OpenClaw, then approve the new command.");
   }
   const r = payloadOf(await nodes.invoke({ nodeId: n.nodeId, command: OPEN_COMMAND, params: { session }, timeoutMs: 15000 }));
   if (r?.ok !== true) throw new Error(r?.error || r?.message || device + " didn't confirm that a terminal opened.");

@@ -43,7 +43,9 @@ const CSS = `
 .oho-cbox{border:1px solid var(--border,rgba(127,127,127,.3));border-radius:var(--radius-md,8px);margin:0 0 8px;overflow:hidden}
 .oho-cbar{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--border,rgba(127,127,127,.2));background:var(--bg-muted,rgba(127,127,127,.07))}
 .oho-cnum{font-family:var(--mono,monospace);font-size:12px;font-weight:600;color:var(--oho-muted)}
-.oho-tbar{border-bottom:0;border-top:1px solid var(--border,rgba(127,127,127,.2));flex-wrap:wrap}
+.oho-trow{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 8px;padding:4px 6px 4px 10px}
+.oho-tbtns{display:flex;gap:8px;flex:0 1 auto}
+.oho-tcmd{flex:1 1 140px;font-family:var(--mono,monospace);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .oho-ccap{flex:1;font-size:12px;color:var(--oho-muted);overflow-wrap:anywhere}
 .oho-cbox .oho-cmd{border-radius:0;background:transparent}
 .oho-copy.ok{border-color:var(--oho-ok);color:var(--oho-ok)}
@@ -203,14 +205,16 @@ function mountPanel(container, ctx) {
     try {
       const r = await timed(host.request(M("openTerminal"), { id: x.id }), REQ_MS);
       if (r?.ok === false) throw new Error(r.message || "refused");
-      flash = { ok: true, text: `Opened ${r.session} on ${r.device}. If its terminal app asks, allow it there.` };
+      flash = { ok: true, text: `Opened ${r.session} on ${r.device}. Paste the command there.` };
     } catch (e) { flash = { ok: false, text: e?.message || String(e) }; }
     busy = false; acting = ""; confirmOpen = ""; want = "open-terminal";
     render();
   }
   function openBtns(x, term) {
     const set = (id, key) => { confirmOpen = id; want = key; render(); };
-    if (confirmOpen !== x.id) return [h("button", { class: "b small", type: "button", "data-k": "open-terminal", disabled: busy, onclick: () => set(x.id, "open-confirm") }, "Open terminal")];
+    const copy = copyBtn(term.command, "Copy terminal command");
+    if (!term.canOpen) return [copy];
+    if (confirmOpen !== x.id) return [h("button", { class: "b small", type: "button", "data-k": "open-terminal", disabled: busy, onclick: () => set(x.id, "open-confirm") }, "Open terminal"), copy];
     return [h("button", { class: "b small primary", type: "button", "data-k": "open-confirm", disabled: busy, onclick: () => openTerminal(x) }, acting === "openTerminal" ? "Opening…" : `Open on ${term.device}`),
       h("button", { class: "b small", type: "button", "data-k": "open-cancel", disabled: busy, onclick: () => set("", "open-terminal") }, "Cancel")];
   }
@@ -298,7 +302,7 @@ function mountPanel(container, ctx) {
         x.state !== "pending" ? h("span", { class: "oho-tag" }, STATE_LABEL[x.state] || x.state) : null,
         markerOf(x) ? h("span", { class: "oho-tag" }, markerOf(x)) : null)];
     if (wakeError(x)) out.push(h("div", { class: "oho-alert" }, h("b", { class: "oho-bad" }, "Couldn't wake the asking session"),
-      h("div", null, "What you sent is saved here, but the session may not have seen it. Open the session from the link under From to tell it yourself."),
+      h("div", null, "Your answer is saved. Open the session under From to tell it."),
       h("details", null, h("summary", { "data-k": "wake-more" }, "Error details"), h("div", { class: "oho-meta" }, wakeError(x)))));
     // Where and why first: you need to know where to run it before reading the command.
     const kv = [];
@@ -311,22 +315,24 @@ function mountPanel(container, ctx) {
     const term = x.state === "pending" ? x.terminal : null;
     if (term) {
       out.push(h("h3", { class: "oho-sec" }, "Terminal (optional)"),
-        h("div", { class: "oho-hint" }, `Opens a terminal session named ${term.session}${term.device || term.machine ? ` on ${term.device || term.machine}` : ""}. ${term.canOpen ? "Open or run" : "Run"} it first, then the command${cmds.length > 1 ? "s" : ""} below. Running it again returns to the same session.`),
-        h("div", { class: "oho-cbox" },
-          h("pre", { class: "oho-cmd" }, term.command),
-          h("div", { class: "oho-cbar oho-tbar" }, h("span", { class: "oho-ccap" }, term.log ? ["Output log: ", h("code", null, term.log)] : ""), ...(term.canOpen ? openBtns(x, term) : []), copyBtn(term.command, "Copy terminal command", "Copy terminal command"))));
+        h("div", { class: "oho-cbox oho-trow" }, h("span", { class: "oho-tcmd" }, term.command), h("div", { class: "oho-tbtns" }, openBtns(x, term))));
+      if (term.log) out.push(h("div", { class: "oho-hint" }, "Log: ", h("code", null, term.log)));
     }
     if (cmds.length) {
       out.push(h("h3", { class: "oho-sec" }, cmds.length > 1 ? `Commands (${cmds.length})` : "Command"));
-      if (cmds.length > 1) out.push(h("div", { class: "oho-hint" }, "Run one at a time, in order. Wait for each to finish before pasting the next."));
+      if (cmds.length > 1) out.push(h("div", { class: "oho-hint" }, "Run in order, one at a time."));
       cmds.forEach((c, i) => {
         const { caption, body: code } = captionOf(c);
         const key = `cmd-${x.id}-${i}`, lines = code.split("\n"), cut = expanded.has(key) ? { shown: lines, more: 0 } : headOf(lines);
+        if (cmds.length === 1 && !caption && lines.length === 1) {
+          out.push(h("div", { class: "oho-cbox oho-trow" }, h("span", { class: "oho-tcmd" }, code), copyBtn(code, "Copy command")));
+          return;
+        }
         out.push(h("div", { class: "oho-cbox" },
           h("div", { class: "oho-cbar" }, cmds.length > 1 ? h("span", { class: "oho-cnum" }, `${i + 1}`) : null,
             h("span", { class: "oho-ccap" }, caption), copyBtn(code, cmds.length > 1 ? `Copy command ${i + 1}` : "Copy command")),
           h("pre", { class: "oho-cmd" }, cut.shown.join("\n")),
-          headOf(lines).more ? h("div", { class: "oho-cbar" }, moreBtn(key, `Show all ${lines.length} lines`), h("span", { class: "oho-ccap" }, "Copy takes the whole command.")) : null));
+          headOf(lines).more ? h("div", { class: "oho-cbar" }, moreBtn(key, `Show all ${lines.length} lines`), h("span", { class: "oho-ccap" }, "Copy includes every line.")) : null));
       });
     }
     if (x.steps) out.push(h("h3", { class: "oho-sec" }, "Steps"), ...steps(x.steps, x.id));
@@ -347,31 +353,31 @@ function mountPanel(container, ctx) {
       const label = (kind, method) => (busy && acting === method ? "Saving…" : ACTION[kind]);
       const waking = (r, text) => (r?.delivering ? ` ${text}` : "");
       if (x.reassessing) out.push(h("div", { class: "oho-box" }, h("b", null, "Reassessing"), h("div", { class: "oho-meta" }, wakeError(x)
-        ? "The asking session couldn't be woken, so it may not answer. This returns to pending on its own."
-        : "The asking session is re-checking this against the current state. Mark done and Send back wait for its answer; it returns to pending on its own if it does not respond.")));
+        ? "Couldn't wake the session. This returns to pending on its own."
+        : "Waiting for the session. If it doesn't answer, this returns to pending.")));
       else {
         const noteBox = h("textarea", { placeholder: "Note or output (optional)", value: note, oninput: (e) => { note = e.target.value; } });
         out.push(h("div", { class: "oho-box" }, field("note", ACTION.done, noteBox),
           h("div", { class: "oho-btns" }, h("button", { class: "b primary", type: "button", "data-k": "done", disabled: busy, onclick: () => act("done", { id: x.id, note: note.trim() }, (r) => `${x.id} done.${waking(r, "Waking the session to verify.")}`) }, label("done", "done")))));
         const presets = SEND_BACK_PRESETS.map((t) => h("button", { class: "b small", type: "button", onclick: () => { comment = t; commentBox.value = t; sync(); commentBox.focus(); commentBox.setSelectionRange(t.length, t.length); } }, t));
-        const commentBox = h("textarea", { placeholder: "Comment for the agent (required), e.g. Try it yourself.", value: comment, oninput: (e) => { comment = e.target.value; sync(); } });
+        const commentBox = h("textarea", { placeholder: "What should change? (required)", value: comment, oninput: (e) => { comment = e.target.value; sync(); } });
         const sendBtn = h("button", { class: "b second", type: "button", "data-k": "send", onclick: () => act("sendBack", { id: x.id, comment: comment.trim() }, (r) => `${x.id} sent back.${waking(r, "Waking the session.")}`) }, label("sendBack", "sendBack"));
         const sync = () => { sendBtn.disabled = busy || !comment.trim(); presets.forEach((b, i) => { const on = comment === SEND_BACK_PRESETS[i]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }); };
         sync();
         out.push(h("div", { class: "oho-box" }, field("comment", ACTION.sendBack, commentBox),
           h("div", { class: "oho-cap", id: "oho-quick" }, "Quick comments"), h("div", { class: "oho-presets", role: "group", "aria-labelledby": "oho-quick" }, presets),
           h("div", { class: "oho-btns" }, sendBtn)));
-        const reBox = h("textarea", { placeholder: "Comment for the agent (optional), e.g. Is this still needed?", value: reassessNote, oninput: (e) => { reassessNote = e.target.value; } });
+        const reBox = h("textarea", { placeholder: "What should it check? (optional)", value: reassessNote, oninput: (e) => { reassessNote = e.target.value; } });
         // Without an asking session there is nobody to re-check it.
         if (x.sessionKey) out.push(h("div", { class: "oho-box" }, field("reassess-note", ACTION.reassess, reBox),
           h("div", { class: "oho-btns" }, h("button", { class: "b", type: "button", "data-k": "reassess", disabled: busy, title: "Ask the asking session to re-check this: withdraw, update or confirm", onclick: () => act("reassess", { id: x.id, comment: reassessNote.trim() }, (r) => `${x.id} is being reassessed.${waking(r, "Waking the session.")}`) }, label("reassess", "reassess")))));
       }
-      const talkBox = h("textarea", { placeholder: "Comment (the hand-off stays pending)", value: talk, oninput: (e) => { talk = e.target.value; talkBtn.disabled = busy || !talk.trim(); } });
+      const talkBox = h("textarea", { placeholder: "Stays pending", value: talk, oninput: (e) => { talk = e.target.value; talkBtn.disabled = busy || !talk.trim(); } });
       const talkBtn = h("button", { class: "b", type: "button", "data-k": "talk-send", disabled: busy || !talk.trim(), onclick: () => act("comment", { id: x.id, text: talk.trim() }, (r) => `Comment added to ${x.id}.${waking(r, "Waking the session.")}`) }, label("comment", "comment"));
       out.push(h("div", { class: "oho-box" }, field("talk", ACTION.comment, talkBox), h("div", { class: "oho-btns" }, talkBtn)));
       // Last and apart from Send back, so it is not pressed by mistake.
       out.push(h("div", { class: "oho-away" }, h("button", { class: "quiet", type: "button", "data-k": "withdraw", disabled: busy, "aria-describedby": "oho-wd", onclick: () => act("withdraw", { id: x.id, reason: comment.trim() || "withdrawn in the panel" }, () => `${x.id} withdrawn.`) }, label("withdraw", "withdraw")),
-        h("div", { class: "oho-meta", id: "oho-wd" }, "Closes this without waking the session.")));
+        h("div", { class: "oho-meta", id: "oho-wd" }, "Closes without waking the session.")));
     } else {
       out.push(h("div", { class: "oho-meta" }, `by ${x.respondedBy || "?"} · ${ago(x.respondedAt)}${deliveryText(x) ? ` · ${deliveryText(x)}` : ""}`));
     }
@@ -384,7 +390,7 @@ function mountPanel(container, ctx) {
       h("div", { class: "oho-btns" }, h("button", { class: "b", type: "button", "data-k": "retry", onclick: () => { error = null; render(); load(); } }, "Retry"))));
     else if (!loaded) kids.push(h("div", { class: "oho-empty" }, "Loading hand-offs…"));
     else if (!items.length) kids.push(h("div", { class: "oho-empty" }, scope === "closed" ? (scoped() ? "No closed hand-offs from this session." : "No closed hand-offs.") : scoped() ? `${NONE_WAITING} from this session.` : `${NONE_WAITING}.`));
-    if (!scoped() && scope === "pending" && items.length > 1) kids.push(h("div", { class: "oho-meta", style: "margin:0 0 6px" }, "Ranked across all sessions: blocking, issue priority, more asks from the same session, time waiting."));
+    if (!scoped() && scope === "pending" && items.length > 1) kids.push(h("div", { class: "oho-meta", style: "margin:0 0 6px" }, "Most urgent first"));
     kids.push(...items.map(row));
     return kids;
   }

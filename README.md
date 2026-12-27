@@ -63,11 +63,10 @@ Set under `plugins.entries.<id>.config` in your OpenClaw config.
 
 ### Open terminal on a paired device
 
-A command hand-off can name a `device`: a paired OpenClaw device, by name or node id. **Open terminal** then opens a
-terminal app there, in the hand-off's tmux session, after a click to confirm. The hand-off's command is not run; paste
-it yourself. The device accepts only a session name.
+Set `device` on a command hand-off to a paired OpenClaw device's name or node id. **Open terminal** opens the
+hand-off's tmux session there. It doesn't run the command; paste it yourself.
 
-The device needs macOS and tmux. Set it up once:
+Needs macOS and tmux. Set up once:
 
 1. Install and enable `openclaw-handoffs-panel` on the device, then restart its node. If the Mac has only the OpenClaw
    app, use the OpenClaw inside it, then quit and reopen the app:
@@ -82,8 +81,8 @@ The device needs macOS and tmux. Set it up once:
 
 2. On the Gateway, run `openclaw nodes pending`. If the device is listed, run `openclaw nodes approve <nodeRequestId>`.
 
-macOS opens the session in the app set for `.command` files (Terminal by default). Some terminal apps ask first.
-The button is hidden when `terminal.command` is changed from its default.
+Opens in your default app for `.command` files, usually Terminal. Some apps ask first. Changing `terminal.command`
+hides the button.
 
 ## Develop
 
