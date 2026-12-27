@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { normPriority } from "./rank.js";
 import { splitCommands } from "./commands.js";
-import { normMachine } from "./terminal.js";
+import { normDevice, normMachine, oneTarget } from "./terminal.js";
 
 export const STATES = ["pending", "done", "sent_back", "withdrawn"];
 export const KINDS = ["command", "task"];
@@ -20,7 +20,7 @@ export const parseId = (id) => { const m = /^H-(\d+)$/i.exec(String(id ?? "").tr
 export const kindOf = (k, command) => (KINDS.includes(String(k)) ? String(k) : command ? "command" : "task");
 // Every field create() understands. Anything else is refused, so a misnamed field can't be dropped
 // silently and leave a hand-off with only its title.
-export const CREATE_FIELDS = ["title", "kind", "command", "commands", "steps", "location", "machine", "why", "blocking", "issue", "priority", "links", "sessionKey"];
+export const CREATE_FIELDS = ["title", "kind", "command", "commands", "steps", "location", "machine", "device", "why", "blocking", "issue", "priority", "links", "sessionKey"];
 export const MAX_COMMANDS = 20;
 export function validateCreate(p) {
   if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error("A hand-off needs an object of fields.");
@@ -30,7 +30,7 @@ export function validateCreate(p) {
   if (p.commands != null && (!Array.isArray(p.commands) || p.commands.some((c) => typeof c !== "string"))) throw new Error("`commands` must be a list of strings. Nothing was saved.");
   if (p.command != null && typeof p.command !== "string") throw new Error("`command` must be a string. Nothing was saved.");
   if (String(p.command ?? "").trim() && (p.commands || []).some((c) => c.trim())) throw new Error("Give `command` or `commands`, not both. Nothing was saved.");
-  normMachine(p.machine);
+  oneTarget(normMachine(p.machine), normDevice(p.device));
 }
 // Full pre-execution check for the tool (index.js wraps it in ToolArgumentValidationError): fields, title, content.
 export function checkCreateArgs(p) {
@@ -64,7 +64,7 @@ function row(r, events = []) {
     chain: chainOf(r, events),
     id: `H-${r.id}`, kind: r.kind, title: r.title, command: r.command,
     // Rows from older databases have no list: split their command text the same way create() does.
-    commands: parseList(r.commands).length ? parseList(r.commands) : splitCommands(r.command), steps: r.steps, why: r.why, location: r.location, machine: r.machine || "",
+    commands: parseList(r.commands).length ? parseList(r.commands) : splitCommands(r.command), steps: r.steps, why: r.why, location: r.location, machine: r.machine || "", device: r.device || "",
     blocking: !!r.blocking, issue: r.issue, priority: r.priority || "", links: JSON.parse(r.links || "[]"), sessionKey: r.session_key, state: r.status,
     response: r.response, respondedBy: r.responded_by, respondedAt: r.responded_at,
     // Reassess: asking session is re-checking it (pending, but not to be answered yet); updated = the agent rewrote it in place.
@@ -78,7 +78,7 @@ function row(r, events = []) {
 const summary = (r, events) => row(r, events);
 
 export const REASSESS_TIMEOUT_MS = 10 * 60 * 1000;
-export const UPDATE_FIELDS = ["title", "command", "commands", "steps", "location", "machine", "why"];
+export const UPDATE_FIELDS = ["title", "command", "commands", "steps", "location", "machine", "device", "why"];
 
 export function openStore(file, { reassessTimeoutMs = REASSESS_TIMEOUT_MS } = {}) {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -100,6 +100,8 @@ export function openStore(file, { reassessTimeoutMs = REASSESS_TIMEOUT_MS } = {}
   if (!cols.includes("reassessing_at")) db.exec("ALTER TABLE handoffs ADD COLUMN reassessing_at TEXT");
   // Where the command runs, as a checked host name (the free-text location is never used to build a command).
   if (!cols.includes("machine")) db.exec("ALTER TABLE handoffs ADD COLUMN machine TEXT NOT NULL DEFAULT ''");
+  // A paired OpenClaw device (name or id), for Open terminal.
+  if (!cols.includes("device")) db.exec("ALTER TABLE handoffs ADD COLUMN device TEXT NOT NULL DEFAULT ''");
   // Comments and priority changes; the original response stays on the handoffs row. Added in place, nothing to migrate.
   db.exec(`CREATE TABLE IF NOT EXISTS handoff_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT, handoff_id INTEGER NOT NULL, kind TEXT NOT NULL, author TEXT NOT NULL DEFAULT '',
@@ -152,14 +154,14 @@ export function openStore(file, { reassessTimeoutMs = REASSESS_TIMEOUT_MS } = {}
       if (!commands.length && !steps) throw new Error("A hand-off needs a command (`command` or `commands`) or `steps`, so the operator can see what to do. Nothing was saved.");
       const command = commands.join("\n");
       const sessionKey = clip(p.sessionKey, 300);
-      const machine = normMachine(p.machine);
+      const machine = normMachine(p.machine), device = normDevice(p.device);
       // Same session asking the same thing again while it is pending: reuse it.
-      const dup = db.prepare("SELECT * FROM handoffs WHERE status = 'pending' AND session_key = ? AND title = ? AND command = ? AND machine = ? ORDER BY id DESC LIMIT 1").get(sessionKey, title, command, machine);
+      const dup = db.prepare("SELECT * FROM handoffs WHERE status = 'pending' AND session_key = ? AND title = ? AND command = ? AND machine = ? AND device = ? ORDER BY id DESC LIMIT 1").get(sessionKey, title, command, machine, device);
       if (dup) return { ...full(dup), duplicate: true };
       const t = now();
-      const r = db.prepare(`INSERT INTO handoffs (kind, title, command, commands, steps, why, location, machine, blocking, issue, priority, links, session_key, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-        kindOf(p.kind, command), title, command, JSON.stringify(commands), steps, clip(p.why, 1000), clip(p.location, 300), machine,
+      const r = db.prepare(`INSERT INTO handoffs (kind, title, command, commands, steps, why, location, machine, device, blocking, issue, priority, links, session_key, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        kindOf(p.kind, command), title, command, JSON.stringify(commands), steps, clip(p.why, 1000), clip(p.location, 300), machine, device,
         p.blocking === false ? 0 : 1, clip(p.issue, 200), normPriority(p.priority), JSON.stringify(httpsOnly(p.links)), sessionKey, t, t);
       return full(get1.get(Number(r.lastInsertRowid)));
     },
@@ -193,15 +195,16 @@ export function openStore(file, { reassessTimeoutMs = REASSESS_TIMEOUT_MS } = {}
       const bad = Object.keys(p).filter((k) => ![...UPDATE_FIELDS, "note"].includes(k) && p[k] !== undefined);
       if (bad.length) throw new Error(`Unknown field${bad.length > 1 ? "s" : ""}: ${bad.join(", ")}. Nothing was changed.`);
       if (p.command != null && String(p.command).trim() && (p.commands || []).length) throw new Error("Give `command` or `commands`, not both. Nothing was changed.");
-      const next = { title: r.title, steps: r.steps, location: r.location, why: r.why, machine: p.machine != null ? normMachine(p.machine) : r.machine };
+      const next = { title: r.title, steps: r.steps, location: r.location, why: r.why, machine: p.machine != null ? normMachine(p.machine) : r.machine, device: p.device != null ? normDevice(p.device) : r.device };
+      oneTarget(next.machine, next.device);
       for (const k of ["title", "steps", "location", "why"]) if (p[k] != null) next[k] = clip(p[k], { title: 300, steps: 8000, location: 300, why: 1000 }[k]);
       let commands = parseList(r.commands).length ? parseList(r.commands) : splitCommands(r.command);
       if (p.commands != null || p.command != null) commands = commandList(p);
       if (!next.title) throw new Error("A hand-off needs a title. Nothing was changed.");
       if (!commands.length && !next.steps) throw new Error("A hand-off needs a command or steps. Nothing was changed.");
       const note = clip(p.note, 4000) || "Updated after reassessing.";
-      db.prepare("UPDATE handoffs SET title = ?, steps = ?, location = ?, why = ?, machine = ?, command = ?, commands = ?, reassessing_at = NULL WHERE id = ?")
-        .run(next.title, next.steps, next.location, next.why, next.machine, commands.join("\n"), JSON.stringify(commands), r.id);
+      db.prepare("UPDATE handoffs SET title = ?, steps = ?, location = ?, why = ?, machine = ?, device = ?, command = ?, commands = ?, reassessing_at = NULL WHERE id = ?")
+        .run(next.title, next.steps, next.location, next.why, next.machine, next.device, commands.join("\n"), JSON.stringify(commands), r.id);
       addEvent(r.id, "update", by, note);
       return full(get1.get(r.id));
     },

@@ -4,8 +4,9 @@ import { rankPending } from "../../plugin/src/rank.js";
 import { approverOf } from "../../plugin/src/approvers.js";
 import { terminalOf } from "../../plugin/src/terminal.js";
 import { issueUrl } from "./view.js";
+import { openOnDevice } from "./open-terminal.js";
 
-export function methods({ db, wake, system = null, log = () => {}, info = () => {}, approvers = {}, humanName = "the operator", issueUrlTemplate = "", terminal = {} }) {
+export function methods({ db, wake, system = null, log = () => {}, info = () => {}, approvers = {}, humanName = "the operator", issueUrlTemplate = "", terminal = {}, nodes = () => null }) {
   // Who is answering: a configured approver profile, or any authenticated operator when none are configured.
   const whoOf = (_p, o) => approverOf(o, approvers, humanName);
   const withLink = (h) => (h ? { ...h, ...(h.issue ? { issueLink: issueUrl(h.issue, issueUrlTemplate) } : {}), terminal: terminalOf(h, terminal) } : h);
@@ -39,6 +40,18 @@ export function methods({ db, wake, system = null, log = () => {}, info = () => 
       return { handoffs: rows.map(withLink), counts: db().counts(), fetchedAt: Date.now() };
     },
     get: (p) => ({ handoff: withLink(db().get(p.id)) }),
+    // Opens a terminal app on the hand-off's paired device, in its session. Runs nothing from the hand-off.
+    openTerminal: async (p, o) => {
+      if (!whoOf(p, o)) return { ok: false, httpStatus: 403, message: "Your account can't open a terminal from hand-offs." };
+      const h = db().get(p.id);
+      const term = h?.state === "pending" ? terminalOf(h, terminal) : null;
+      if (!term?.canOpen) return { ok: false, httpStatus: 409, message: "This hand-off has no paired device to open a terminal on." };
+      try {
+        await openOnDevice(nodes(), term.device, term.session);
+        info(`${h.id} terminal opened`);
+        return { ok: true, session: term.session, device: term.device };
+      } catch (e) { log(`${h.id} terminal not opened: ${e?.message}`); return { ok: false, httpStatus: 409, message: e?.message || String(e) }; }
+    },
     done: answer("done"),
     sendBack: answer("sendBack"),
     withdraw: (p, o) => {

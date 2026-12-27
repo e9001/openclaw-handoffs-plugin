@@ -61,6 +61,29 @@ Set under `plugins.entries.<id>.config` in your OpenClaw config.
     hand-off, and given to the asking session when you press Done. Set it only if your terminal writes such a log.
     Logs hold everything shown on screen, including secrets, so keep the folder private.
 
+### Open terminal on a paired device
+
+Set `device` on a command hand-off to a paired OpenClaw device's name or node id. **Open terminal** opens the
+hand-off's tmux session there. It doesn't run the command; paste it yourself.
+
+Needs macOS and tmux. Set up once:
+
+1. Install and enable `openclaw-handoffs-panel` on the device, then restart its node. If the Mac has only the OpenClaw
+   app, use the OpenClaw inside it, then quit and reopen the app:
+
+   ```bash
+   R=/Applications/OpenClaw.app/Contents/Resources/runtime
+   CLI=$(find "$R" -maxdepth 5 -name openclaw.mjs | head -1)
+   oc() { OPENCLAW_SQLITE_LIBRARY="$R/lib/libsqlite3.dylib" "$R/bin/bun" --no-install "$CLI" "$@"; }
+   oc plugins install npm-pack:./openclaw-handoffs-panel-<version>.tgz
+   oc plugins enable openclaw-handoffs-panel
+   ```
+
+2. On the Gateway, run `openclaw nodes pending`. If the device is listed, run `openclaw nodes approve <nodeRequestId>`.
+
+Opens in your default app for `.command` files, usually Terminal. Some apps ask first. Changing `terminal.command`
+hides the button.
+
 ## Develop
 
 ```
