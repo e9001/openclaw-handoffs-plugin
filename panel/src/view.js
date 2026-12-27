@@ -9,6 +9,13 @@ export const SEND_BACK_PRESETS = [
 
 // Button and box names, the same everywhere in the panel and page.
 export const ACTION = { done: "Mark done", sendBack: "Send back", reassess: "Reassess", comment: "Comment", withdraw: "Withdraw" };
+// Which answer form is open: "done" unless the operator picked another that this item allows; "" while reassessing.
+export const answerForm = (picked, x) => {
+  const ok = x?.reassessing ? ["comment", "withdraw"] : ["done", "sendBack", "comment", "withdraw", ...(x?.sessionKey ? ["reassess"] : [])];
+  return ok.includes(picked) ? picked : x?.reassessing ? "" : "done";
+};
+// Where Open terminal records on the device (deviceLogDir in open-terminal.js), or "" when it isn't offered.
+export const recordingPath = (term) => (term?.canOpen && term.session ? `~/.openclaw/handoffs/session-logs/${term.session}.log` : "");
 export const NONE_WAITING = "No hand-offs waiting on you";
 
 export const STATE_LABEL = { pending: "waiting on you", done: "done", sent_back: "sent back", withdrawn: "withdrawn" };

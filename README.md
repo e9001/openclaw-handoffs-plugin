@@ -17,6 +17,8 @@ Two plugins live in this repo:
 
 - **Done** (optional note): the asking session is woken to verify the change and continue.
 - **Send back** (comment required, e.g. "Try it yourself."): the asking session is woken to follow the comment.
+- **Reassess** (optional note): the asking session re-checks the item, then updates, confirms or withdraws it.
+- **Comment**: wakes the asking session; the item stays pending.
 - **Withdraw**: closes the item without waking anyone.
 
 The first answer stands. Pending items are ranked across sessions: blocking first, then issue priority (P1-P3),
