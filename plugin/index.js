@@ -11,7 +11,7 @@ import { openStore, checkCreateArgs } from "./src/store.js";
 import { fmt } from "./src/format.js";
 import { finalizeHandoff } from "./src/nudge.js";
 import { setupWakeCoalescing } from "./src/wake.js";
-import { createDescription, commentDescription, withdrawDescription, listDescription, humanName, DEFAULT_HUMAN } from "./src/messages.js";
+import { createDescription, commentDescription, updateDescription, confirmDescription, withdrawDescription, listDescription, humanName, DEFAULT_HUMAN } from "./src/messages.js";
 
 const ID = "openclaw-handoffs";
 export const DB_FILE = process.env.HANDOFFS_DB || join(homedir(), ".openclaw", "handoffs", "handoffs.db");
@@ -42,6 +42,18 @@ const prepareCreate = (args) => {
 };
 const WITHDRAW_PARAMS = () => Type.Object({ id: Type.String({ description: "Hand-off ID, e.g. \"H-12\"." }), reason: Type.String({ description: "One line: why it is no longer needed (done another way, overtaken)." }) });
 const COMMENT_PARAMS = () => Type.Object({ id: Type.String({ description: "Hand-off ID, e.g. \"H-12\"." }), text: Type.String({ description: "The comment, plain text." }) });
+const UPDATE_PARAMS = () => Type.Object({
+  id: Type.String({ description: "Hand-off ID, e.g. \"H-12\"." }),
+  note: Type.Optional(Type.String({ description: "One line: what changed and why." })),
+  title: Type.Optional(Type.String({ description: "New title." })),
+  command: Type.Optional(Type.String({ description: "New single command (replaces all commands)." })),
+  commands: Type.Optional(Type.Array(Type.String(), { maxItems: 20, description: "New list of commands (replaces all commands)." })),
+  steps: Type.Optional(Type.String({ description: "New steps (markdown ok)." })),
+  location: Type.Optional(Type.String({ description: "New location." })),
+  why: Type.Optional(Type.String({ description: "New reason." })),
+}, { additionalProperties: false });
+const CONFIRM_PARAMS = () => Type.Object({ id: Type.String({ description: "Hand-off ID, e.g. \"H-12\"." }), reason: Type.String({ description: "Short reason it is still needed as written." }) });
+const ownOnly = (cur, tc, what) => { if (cur?.sessionKey && tc?.sessionKey !== cur.sessionKey) throw new Error(`${cur.id} was asked by another session; only that session can ${what}.`); };
 export const withdrawnBy = (tc) => (tc?.sessionKey ? `session ${tc.sessionKey}` : "session (unknown)");
 
 const entry = defineToolPlugin({
@@ -81,6 +93,29 @@ const entry = defineToolPlugin({
           if (cur?.sessionKey && toolContext?.sessionKey !== cur.sessionKey) throw new Error(`${cur.id} was asked by another session; only that session can comment.`);
           const h = db().comment(p.id, p.text, withdrawnBy(toolContext));
           return text(`Comment added to ${h.id}; it stays pending.`, { handoff: h });
+        },
+      }),
+    }),
+    tool({
+      name: "handoff_update", label: "Update hand-off", workspaceAccess: false, description: updateDescription(), parameters: UPDATE_PARAMS(),
+      factory: ({ toolContext }) => ({
+        name: "handoff_update", label: "Update hand-off", description: updateDescription(who), parameters: UPDATE_PARAMS(),
+        async execute(_id, p) {
+          ownOnly(db().get(p.id), toolContext, "update it");
+          const { id, ...fields } = p;
+          const h = db().update(id, fields, withdrawnBy(toolContext));
+          return text(`${h.id} updated; it returns to ${who} marked updated.`, { handoff: h });
+        },
+      }),
+    }),
+    tool({
+      name: "handoff_confirm", label: "Confirm hand-off", workspaceAccess: false, description: confirmDescription(), parameters: CONFIRM_PARAMS(),
+      factory: ({ toolContext }) => ({
+        name: "handoff_confirm", label: "Confirm hand-off", description: confirmDescription(who), parameters: CONFIRM_PARAMS(),
+        async execute(_id, p) {
+          ownOnly(db().get(p.id), toolContext, "confirm it");
+          const h = db().confirm(p.id, p.reason, withdrawnBy(toolContext));
+          return text(`${h.id} confirmed as still needed; it stays pending.`, { handoff: h });
         },
       }),
     }),
