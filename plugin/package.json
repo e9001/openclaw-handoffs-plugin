@@ -22,11 +22,11 @@
     "test": "bun test test"
   },
   "dependencies": {
-    "typebox": "^1.1.38"
+    "typebox": "^1.4.12"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "openclaw": "^2026.12.14"
+    "openclaw": "^2026.12.20"
   },
   "peerDependencies": {
     "openclaw": ">=2026.5.17"
